@@ -1,0 +1,42 @@
+{
+  "enabledPlugins": {
+    "ethskills@ethskills": true,
+    "openzeppelin-skills@openzeppelin-skills": true
+  },
+  "extraKnownMarketplaces": {
+    "openzeppelin-skills": {
+      "source": {
+        "source": "github",
+        "repo": "OpenZeppelin/openzeppelin-skills"
+      }
+    },
+    "ethskills": {
+      "source": {
+        "source": "github",
+        "repo": "austintgriffith/ethskills"
+      }
+    }
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "forge fmt"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "forge fmt"
+          }
+        ]
+      }
+    ]
+  }
+}

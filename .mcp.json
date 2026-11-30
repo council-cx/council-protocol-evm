@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "foundry": {
+      "type": "http",
+      "url": "https://www.getfoundry.sh/api/mcp"
+    }
+  }
+}
