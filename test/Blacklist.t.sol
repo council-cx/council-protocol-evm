@@ -1,41 +1,75 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Test} from "forge-std/Test.sol";
-import {PrivateBlacklist} from "src/PrivateBlacklist.sol";
+import {Blacklist} from "src/Blacklist.sol";
 import {LeanIMTPlus, LeanIMTPlusData, LeanIMTPlusProof} from "@zk-kit/lean-imt-plus/LeanIMTPlus.sol";
 
-/// @title PrivateBlacklistTest
-/// @notice Tests for the PrivateBlacklist contract
+/// @title BlacklistTest
+/// @notice Tests for the Blacklist contract
 /// @dev These tests verify the basic tree operations. Full ZK proof generation
 /// happens off-chain using Circom/SNARKs and cannot be tested here.
-contract PrivateBlacklistTest is Test {
-    PrivateBlacklist public blacklist;
-    address public admin = address(0x1);
+contract BlacklistTest is Test {
+    Blacklist public blacklist;
+    address public owner = address(0x1);
     // Use addresses with predictable uint160 values for testing
     address public addr1 = address(0x0000000000000000000000000000000000000100);
     address public addr2 = address(0x0000000000000000000000000000000000000200);
     address public addr3 = address(0x0000000000000000000000000000000000000300);
 
     function setUp() public {
-        blacklist = new PrivateBlacklist(admin);
+        blacklist = new Blacklist(owner);
     }
 
     function test_AddressBlacklistingAndRetrieval() public {
-        vm.prank(admin);
-        blacklist.addToBlacklist(addr1, 0);
+        vm.prank(owner);
+        blacklist.add(addr1, 0);
 
         assertTrue(blacklist.isBlacklisted(addr1));
         assertFalse(blacklist.isBlacklisted(addr2));
     }
 
+    function test_AddWritesPublicMappingAndTree() public {
+        vm.prank(owner);
+        blacklist.add(addr1, 0);
+
+        assertTrue(blacklist.isBlacklisted(addr1));
+        assertEq(blacklist.getBlacklistSize(), 1);
+        assertNotEq(blacklist.getRoot(), 0);
+    }
+
+    function test_RemoveClearsMapping() public {
+        vm.startPrank(owner);
+        blacklist.add(addr1, 0);
+        blacklist.remove(addr1, 0);
+        vm.stopPrank();
+
+        assertFalse(blacklist.isBlacklisted(addr1));
+    }
+
+    function test_OnlyOwnerCanRemove() public {
+        vm.prank(owner);
+        blacklist.add(addr1, 0);
+
+        vm.prank(address(0x999));
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, address(0x999)));
+        blacklist.remove(addr1, 0);
+    }
+
+    function test_CannotAddZeroAddress() public {
+        vm.prank(owner);
+        vm.expectRevert("Cannot blacklist zero address");
+        blacklist.add(address(0), 0);
+    }
+
     function test_RootChangesWhenAddressAdded() public {
-        vm.prank(admin);
+        vm.prank(owner);
         uint256 rootBefore = blacklist.getRoot();
         require(rootBefore == 0, "Initial root should be 0");
 
-        vm.prank(admin);
-        blacklist.addToBlacklist(addr1, 0);
+        vm.prank(owner);
+        blacklist.add(addr1, 0);
 
         uint256 rootAfter = blacklist.getRoot();
         assertNotEq(rootBefore, rootAfter, "Root should change after adding address");
@@ -46,40 +80,40 @@ contract PrivateBlacklistTest is Test {
         uint256[] memory history = blacklist.getRootHistory();
         assertEq(history.length, 0, "Should have empty history initially");
 
-        vm.prank(admin);
-        blacklist.addToBlacklist(addr1, 0);
+        vm.prank(owner);
+        blacklist.add(addr1, 0);
 
         history = blacklist.getRootHistory();
         assertEq(history.length, 1, "Should have one root in history");
     }
 
     function test_CannotAddDuplicateAddress() public {
-        vm.prank(admin);
-        blacklist.addToBlacklist(addr1, 0);
+        vm.prank(owner);
+        blacklist.add(addr1, 0);
 
-        vm.prank(admin);
+        vm.prank(owner);
         vm.expectRevert("Already blacklisted");
-        blacklist.addToBlacklist(addr1, 0);
+        blacklist.add(addr1, 0);
     }
 
-    function test_OnlyAdminCanAdd() public {
+    function test_OnlyOwnerCanAdd() public {
         vm.prank(address(0x999));
-        vm.expectRevert("Only admin");
-        blacklist.addToBlacklist(addr1, 0);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, address(0x999)));
+        blacklist.add(addr1, 0);
     }
 
     function test_CannotRemoveNonBlacklistedAddress() public {
-        vm.prank(admin);
+        vm.prank(owner);
         vm.expectRevert("Not blacklisted");
-        blacklist.removeFromBlacklist(addr1, 0, 0);
+        blacklist.remove(addr1, 0);
     }
 
     function test_ProofVerificationStructure() public {
         // This test demonstrates the proof verification interface
         // Actual proof generation happens off-chain with Circom/SNARKs
 
-        vm.prank(admin);
-        blacklist.addToBlacklist(addr1, 0);
+        vm.prank(owner);
+        blacklist.add(addr1, 0);
 
         // Create a mock proof structure (this would be generated off-chain)
         LeanIMTPlusProof memory mockProof = LeanIMTPlusProof({
@@ -96,5 +130,4 @@ contract PrivateBlacklistTest is Test {
         // For now, it demonstrates the interface
         require(mockProof.proofType == 1, "Proof type should be non-membership");
     }
-
 }
