@@ -5,7 +5,8 @@ libs = ["lib"]
 remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
     "@zk-kit/lean-imt-plus/=lib/zk-kit.solidity/packages/lean-imt-plus/contracts/",
-    "poseidon-solidity/=lib/poseidon-solidity/contracts/"
+    "poseidon-solidity/=lib/poseidon-solidity/contracts/",
+    "@kleros/=lib/kleros-v2/contracts/src/"
 ]
 
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
