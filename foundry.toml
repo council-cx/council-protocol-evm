@@ -3,7 +3,8 @@ src = "src"
 out = "out"
 libs = ["lib"]
 remappings = [
-    "@zk-kit/lean-imt-plus/=lib/zk-kit.solidity/packages/lean-imt-plus/contracts/"
+    "@zk-kit/lean-imt-plus/=lib/zk-kit.solidity/packages/lean-imt-plus/contracts/",
+    "poseidon-solidity/=node_modules/poseidon-solidity/"
 ]
 
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
