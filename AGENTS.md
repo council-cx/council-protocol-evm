@@ -5,6 +5,27 @@ Council is a startup and its context files are stored in different directories. 
 - The system design with logos and guidelines
 - The company information including problem, idea, technical proposal, team and other relevant details
 
+This project requires access to both the public codebase (`council-protocol-evm`) and the private startup context (`council-startup`).
+
+## For Claude Code Users
+
+1. **Clone both repos as siblings (same directory level):**
+   ```bash
+   git clone <council-startup-url> ../council-startup
+   git clone <council-protocol-evm-url> ../council-protocol-evm
+   ```
+
+2. **Create `.claude/settings.local.json` in `council-protocol-evm`:**
+   ```json
+   {
+     "permissions": {
+       "additionalDirectories": [
+         "../council-startup"
+       ]
+     }
+   }
+   ```
+
 ## Project context:
 - Solidity version: 0.8.13
 - Dependencies: {DEPENDENCIES}
@@ -24,3 +45,4 @@ Council is a startup and its context files are stored in different directories. 
 ## Style:
 - Use clear naming and short helper functions
 - Add comments only when logic is non-obvious
+- Use the clean-code-review skill for Claude (it is installed in the repository)
