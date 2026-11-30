@@ -4,8 +4,7 @@ pragma solidity ^0.8.13;
 import {LeanIMTPlusProof} from "@zk-kit/lean-imt-plus/LeanIMTPlus.sol";
 
 /// @title IBlacklist
-/// @notice Single place for the events and external signatures shared by PublicBlacklist,
-/// PrivateBlacklist and Blacklist.
+/// @notice Single place for the events and external signatures shared by blacklist implementations
 interface IBlacklist {
     // ---------------------------------------------------------------- Public
 
