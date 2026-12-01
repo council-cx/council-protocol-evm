@@ -27,8 +27,9 @@ This project requires access to both the public codebase (`council-protocol-evm`
    ```
 
 ## Project context:
-- Solidity version: 0.8.13
-- Dependencies: {DEPENDENCIES}
+- Solidity version: check the [Council.sol](/src/Council.sol) file for the pragma statement
+- Context files besides the startup ones can be found in [context](/context) directory.
+- Dependencies: check the remappings in [foundry.toml](/foundry.toml).
 - Target chain(s): Ethereum, Sepolia, Arbitrum
 
 ## Constraints:
