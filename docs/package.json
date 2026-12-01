@@ -1,0 +1,15 @@
+{
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync-context.mjs",
+    "dev": "npm run sync && vocs dev",
+    "build": "npm run sync && vocs build",
+    "preview": "vocs preview"
+  },
+  "dependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "vocs": "^2.14.1",
+    "waku": "^1.0.0-rc.5"
+  }
+}

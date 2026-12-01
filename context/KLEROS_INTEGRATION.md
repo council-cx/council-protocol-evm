@@ -70,7 +70,7 @@ owner --add(addr, lowLeafIndex) / remove(addr, predecessorIndex)--> _consumeAppr
 `NUMBER_OF_CHOICES = 2`: **1 = accept the request**, **2 = reject it**. `0` (refused to rule) is treated like a rejection.
 The dispute templates (see below) must list exactly these two answers in this order.
 
-### Request lifecycle (`getRequest(addr)`)
+### Request lifecycle (`requests(addr)`)
 | Status | Meaning |
 |---|---|
 | `None` | no open request for this address |
@@ -96,7 +96,7 @@ The requester passes an IPFS path (`/ipfs/Qm...`). The contract builds the Klero
   `RequestCreated` event.
 - The URI is rejected if empty or if it contains `"`, `\` or control bytes, so it cannot break the JSON.
 - Anyone (including the target address) can add more evidence later by calling `EvidenceModule.submitEvidence(disputeID, json)`
-  directly. The dispute ID is in `RequestCreated` / `getRequest`.
+  directly. The dispute ID is in `RequestCreated` / `requests(addr)`.
 - The IPFS file should be pinned by the requester; jurors fetch it from the URI.
 
 ### Fees
@@ -110,11 +110,10 @@ to the constructor (`addTemplateId`, `removeTemplateId`; owner can update with `
 **Open item:** the address under dispute is dynamic, so the template `dataMappings` must read it on-chain, e.g. via
 `disputeToAddress(disputeID)`. Check the mapping syntax in `lib/kleros-v2/contracts/specifications` before registering.
 
-### Access control (unchanged on purpose)
-`add`/`remove` are still `onlyOwner`, so the owner executes the approved ruling. The ruling is the authorization;
-the owner cannot add or remove anything without one.
-**Open question:** should execution be permissionless once a ruling is approved? It would be safe (the effect is fixed by the
-ruling and a wrong index just reverts) and removes the owner as a liveness dependency. It is a one-line change (drop `onlyOwner`).
+### Access control
+`add`/`remove` are permissionless: anyone can execute them, but only for a request that jurors approved. The ruling is the
+authorization, and its effect is fixed (a wrong `lowLeafIndex`/`predecessorIndex` just reverts and the approval stays usable).
+This removes the owner as a liveness dependency. The owner keeps only the governance setters below.
 
 ### Owner powers
 Owner can change `arbitratorExtraData` (court / jurors / dispute kit) and the template IDs; this only affects future disputes.
