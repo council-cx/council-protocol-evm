@@ -18,7 +18,6 @@ abstract contract PrivateBlacklist is IBlacklist {
     uint256 public currentRoot;
     uint256[] public rootHistory;
 
-    // PRIVATE signature: takes the LeanIMT+ predecessor index
     function _add(address addr, uint256 lowLeafIndex) internal {
         uint256 value = uint256(uint160(addr));
 
@@ -30,7 +29,6 @@ abstract contract PrivateBlacklist is IBlacklist {
         emit LeafInserted(tree.indexOf(value), newRoot);
     }
 
-    // PRIVATE signature: takes the LeanIMT+ predecessor index
     function _remove(address addr, uint256 predecessorIndex) internal {
         uint256 value = uint256(uint160(addr));
 

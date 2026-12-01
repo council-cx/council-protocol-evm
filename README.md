@@ -6,7 +6,7 @@ A decentralized blacklist system with public registry and private zero-knowledge
 
 This repository contains the smart contracts for Council Protocol:
 
-- **Blacklist** (`Blacklist.sol`): single source of truth. Each add/remove updates both a public mapping (transparent queries) and a LeanIMT+ tree ("Proof of Innocence" ZK queries)
+- **Council** (`Council.sol`): the main contract. It has a **blacklist** (each add/remove updates both a public mapping for transparent queries and a LeanIMT+ tree for "Proof of Innocence" ZK queries) and a **dispute engine** adaptor to Kleros V2 (`src/disputes/`)
 
 Users can prove their address is **not** blacklisted without revealing the address itself.
 
@@ -26,13 +26,18 @@ forge build
 
 ## Contracts
 
-### Blacklist
+### Blacklist (`src/blacklist/`)
 - Public `isBlacklisted` mapping: anyone can query if an address is blacklisted
 - Owner (OpenZeppelin `Ownable`) can `add` / `remove` addresses; both update the mapping and the tree
 - Uses Incremental Merkle Tree Plus (LeanIMT+) with Poseidon hashing
 - Maintains root history (100 recent roots) for temporal proof verification
 - Supports non-membership proofs via Groth16 SNARKs (off-chain)
 - Removed addresses are tombstoned in the tree via LeanIMT+ `remove`
+
+### Disputes (`src/disputes/`)
+- `addRequest` / `removeRequest` open a Kleros V2 dispute (fee in `msg.value`) with an IPFS evidence path
+- `Council.add` / `remove` only succeed after jurors ruled in favour of the matching request; the ruling is consumed
+- Kleros V2 is only deployed on Arbitrum One / Arbitrum Sepolia
 
 **See [Implementation Details](#implementation-details) below.**
 
@@ -67,14 +72,16 @@ Public Access (Transparent)        Private Access (Encrypted)
 
 ```solidity
 // Add address to private blacklist
-blacklist.add(addressToBlacklist, lowLeafIndex);
+council.addRequest{value: fee}(addressToBlacklist, "/ipfs/Qm...");
+// ...after Kleros jurors rule in favour:
+council.add(addressToBlacklist, lowLeafIndex);
 
 // Get current root for client-side proof generation
-uint256 root = blacklist.getRoot();
-uint256[] memory history = blacklist.getRootHistory();
+uint256 root = council.getRoot();
+uint256[] memory history = council.getRootHistory();
 
 // Verify proof (once Groth16 integration complete)
-bool isValid = blacklist.verifyNonMembershipProof(proof);
+bool isValid = council.verifyNonMembershipProof(proof);
 ```
 
 ### Tree Operations
@@ -153,7 +160,10 @@ $ cp .env.example .env   # then fill in the values
 
 | Variable | Purpose |
 | --- | --- |
-| `BLACKLIST_OWNER` | Address that owns the deployed `Blacklist` |
+| `COUNCIL_OWNER` | Address that owns the deployed `Council` |
+| `KLEROS_CORE`, `KLEROS_EVIDENCE_MODULE` | Kleros V2 arbitrator and evidence module (Arbitrum only) |
+| `KLEROS_COURT_ID`, `KLEROS_MIN_JURORS`, `KLEROS_DISPUTE_KIT_ID` | Encoded into the arbitrator extra data |
+| `ADD_TEMPLATE_ID`, `REMOVE_TEMPLATE_ID` | Dispute template ids from `DisputeTemplateRegistry` |
 | `MAINNET_RPC_URL`, `SEPOLIA_RPC_URL`, `ARBITRUM_RPC_URL` | RPC endpoints (see `[rpc_endpoints]` in `foundry.toml`) |
 | `ETHERSCAN_API_KEY` | Etherscan API V2 key, used for Ethereum, Sepolia and Arbiscan verification |
 | `PRIVATE_KEY` | Deployer key (prefer `cast wallet import` and `--account <name>`) |
@@ -165,7 +175,7 @@ $ cp .env.example .env   # then fill in the values
 Chain names `mainnet`, `sepolia` and `arbitrum` resolve through `foundry.toml`.
 
 ```shell
-$ forge script script/DeployBlacklist.s.sol:DeployBlacklist     --rpc-url sepolia --private-key $PRIVATE_KEY --broadcast
+$ forge script script/DeployCouncil.s.sol:DeployCouncil     --rpc-url sepolia --private-key $PRIVATE_KEY --broadcast
 ```
 
 ### Verify
@@ -173,16 +183,16 @@ $ forge script script/DeployBlacklist.s.sol:DeployBlacklist     --rpc-url sepoli
 Verify during deployment by adding `--verify`:
 
 ```shell
-$ forge script script/DeployBlacklist.s.sol:DeployBlacklist     --rpc-url sepolia --private-key $PRIVATE_KEY --broadcast --verify
+$ forge script script/DeployCouncil.s.sol:DeployCouncil     --rpc-url sepolia --private-key $PRIVATE_KEY --broadcast --verify
 ```
 
-Or verify an existing deployment (the constructor argument is the owner address):
+Or verify an existing deployment (take the ABI-encoded constructor arguments from the broadcast file):
 
 ```shell
-$ forge verify-contract <blacklist_address> src/Blacklist.sol:Blacklist     --chain sepolia     --constructor-args $(cast abi-encode "constructor(address)" $BLACKLIST_OWNER)     --watch
+$ forge verify-contract <council_address> src/Council.sol:Council     --chain sepolia     --constructor-args <encoded_constructor_args>     --watch
 ```
 
-`Blacklist` links the external `LeanIMTPlus` library, which the deploy script deploys alongside it. Verify the library too, using the address from the broadcast file in `broadcast/DeployBlacklist.s.sol/<chain_id>/run-latest.json`:
+`Council` links the external `LeanIMTPlus` library, which the deploy script deploys alongside it. Verify the library too, using the address from the broadcast file in `broadcast/DeployCouncil.s.sol/<chain_id>/run-latest.json`:
 
 ```shell
 $ forge verify-contract <library_address>     lib/zk-kit.solidity/packages/lean-imt-plus/contracts/LeanIMTPlus.sol:LeanIMTPlus     --chain sepolia --watch

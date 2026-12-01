@@ -28,16 +28,4 @@ interface IBlacklist {
         external
         view
         returns (bool);
-
-    // --------------------------------------------------------------- Unified
-
-    /// @notice Blacklist an address in the public mapping and the private tree
-    /// @param addr The address to blacklist
-    /// @param lowLeafIndex PRIVATE: physical index of the predecessor leaf in the LeanIMT+ sorted list
-    function add(address addr, uint256 lowLeafIndex) external;
-
-    /// @notice Remove an address from the public mapping and the private tree
-    /// @param addr The address to remove
-    /// @param predecessorIndex PRIVATE: physical index of the leaf whose nextValue is `addr`
-    function remove(address addr, uint256 predecessorIndex) external;
 }
