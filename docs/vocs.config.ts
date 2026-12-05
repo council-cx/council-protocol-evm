@@ -4,6 +4,9 @@ import { sidebar as contractsSidebar } from './vocs.sidebar'
 const contextSidebar = {
   text: 'Context',
   items: [
+    { text: 'Introduction', link: '/context/INTRODUCTION' },
+    { text: 'How It Works', link: '/context/HOW_IT_WORKS' },
+    { text: 'Paid Product', link: '/context/PAID_PRODUCT' },
     { text: 'Kleros Integration', link: '/context/KLEROS_INTEGRATION' },
     { text: 'Private Blacklist', link: '/context/PRIVATE_BLACKLIST' },
   ],

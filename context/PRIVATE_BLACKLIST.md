@@ -8,7 +8,7 @@ The Private Blacklist system allows users to prove their address is **not** blac
 
 ### Two-Layer System
 
-`Blacklist.sol` is the single source of truth. `add` / `remove` (owner-only, OpenZeppelin `Ownable`) update both views:
+The blacklist is the single source of truth. `add` / `remove` are gated by Kleros: they only succeed for a request that Kleros jurors approved (see [Kleros Integration](/context/KLEROS_INTEGRATION)). Anyone can execute an approved request; nobody can edit the list directly. Each call updates both views:
 
 1. **Public mapping** (`isBlacklisted`)
    - Anyone can query if an address is blacklisted
@@ -111,11 +111,12 @@ Same addresses, different queries
 ```
 
 Operational workflow:
-1. **Detection**: Address is flagged as malicious
-2. **Addition**: Owner calls `Blacklist.add`, which updates the public mapping and the merkle tree atomically
-3. **Off-chain Sync**: Off-chain service reads the new root and leaf indices
-4. **Off-chain Generation**: Users can now download tree and generate proofs
-5. **Verification**: Users submit proofs to `Blacklist`
+1. **Detection**: Address is flagged as malicious and a request with evidence is filed
+2. **Ruling**: Kleros jurors approve the request
+3. **Addition**: Anyone calls `add` for the approved request, which updates the public mapping and the merkle tree atomically
+4. **Off-chain Sync**: Off-chain service reads the new root and leaf indices
+5. **Off-chain Generation**: Users can now download tree and generate proofs
+6. **Verification**: Users submit proofs to `Blacklist`
 
 ## ZK Proof System (Circom/Groth16)
 
@@ -236,10 +237,10 @@ Each has different depth and proves against the appropriate tree size.
    - Generates non-membership proof locally
    - Returns proof for submission
 
-3. **Admin Interface**
-   - Synchronizes public blacklist to private tree
-   - Handles additions and removals
-   - Maintains root history
+3. **Execution Helper**
+   - Computes `lowLeafIndex` / `predecessorIndex` for approved requests
+   - Submits `add` / `remove` once Kleros has approved a request
+   - Tracks root history
 
 ### Gas Optimization
 

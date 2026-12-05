@@ -42,7 +42,9 @@ General Court / default juror count / Classic dispute kit. `arbitrationCost = co
 ### Where Kleros V2 is deployed
 Only **Arbitrum One** and **Arbitrum Sepolia** (plus Gnosis/Chiado). It is **not** on Ethereum mainnet or Sepolia.
 Our target list is Ethereum, Sepolia and Arbitrum, so the Kleros-gated Council can only be deployed on Arbitrum for now.
-Ethereum/Sepolia would need Kleros' cross-chain gateway (`lib/kleros-v2/contracts/src/gateway`), which is out of scope here.
+**Plan:** we will deploy Kleros V2 on Ethereum mainnet, which will let the Kleros-gated Council run there too. The
+addresses below are the existing Arbitrum deployments; mainnet addresses will be added once the deployment exists.
+(Kleros' cross-chain gateway, `lib/kleros-v2/contracts/src/gateway`, is the alternative and is out of scope here.)
 
 | Contract | Arbitrum One | Arbitrum Sepolia |
 |---|---|---|
@@ -124,7 +126,7 @@ Owner can change `arbitratorExtraData` (court / jurors / dispute kit) and the te
   periods forward and call `executeRuling`, so this should only happen if Kleros itself halts.
 - Anyone can open a request, and losing requesters forfeit the fee (spam deterrent). No bond/refund logic yet.
 - Appeals are funded inside Kleros; Council does nothing special.
-- Kleros-gated deployment is Arbitrum only (see above).
+- Kleros-gated deployment is Arbitrum only until Kleros V2 is deployed on Ethereum mainnet (planned, see above).
 
 ## 4. Deploying
 `script/DeployCouncil.s.sol` env vars: `COUNCIL_OWNER`, `KLEROS_CORE`, `KLEROS_EVIDENCE_MODULE`, `KLEROS_COURT_ID`,
