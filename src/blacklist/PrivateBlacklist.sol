@@ -8,60 +8,107 @@ import {IBlacklist} from "./IBlacklist.sol";
 /// @notice LeanIMT+ tree of blacklisted addresses for private, ZK-based non-membership proofs.
 /// @dev Mutators are internal so they can only be reached through the access-controlled Blacklist.
 /// Zero-value, duplicate and missing-leaf checks are enforced by the LeanIMT+ library.
+///
+/// Roots: the tree root is recorded once per transaction (`_recordRoot`, called by the Council after its loop),
+/// in a ring of the last 3 roots with timestamps. Verifiers choose their own staleness tolerance via `isKnownRoot`.
 abstract contract PrivateBlacklist is IBlacklist {
     using LeanIMTPlus for LeanIMTPlusData;
 
-    uint256 private constant ROOT_HISTORY_SIZE = 100;
+    /// @dev A root accepted by `isKnownRoot`. `supersededAt == 0` means it is the current root.
+    struct RootRecord {
+        uint256 root;
+        uint64 appliedAt;
+        uint64 supersededAt;
+    }
+
+    uint256 private constant ROOT_RING_SIZE = 3;
 
     LeanIMTPlusData private tree;
 
-    uint256 public currentRoot;
-    uint256[] public rootHistory;
+    /// @dev Ring of the last ROOT_RING_SIZE recorded roots. `currentSlot` is the newest, valid once `recordedRoots > 0`.
+    RootRecord[ROOT_RING_SIZE] private rootRing;
+    uint8 private currentSlot;
+    uint8 private recordedRoots; // saturates at ROOT_RING_SIZE
 
+    /// @dev Tree update only. Call `_recordRoot` once after all the updates of a transaction.
     function _add(address addr, uint256 lowLeafIndex) internal {
         uint256 value = uint256(uint160(addr));
 
-        uint256 oldRoot = tree.root();
         tree.insert(value, lowLeafIndex);
-        uint256 newRoot = tree.root();
-
-        _updateRoot(newRoot, oldRoot);
-        emit LeafInserted(tree.indexOf(value), newRoot);
+        emit LeafInserted(tree.indexOf(value), tree.root());
     }
 
+    /// @dev Tree update only. Call `_recordRoot` once after all the updates of a transaction.
     function _remove(address addr, uint256 predecessorIndex) internal {
         uint256 value = uint256(uint160(addr));
 
-        uint256 oldRoot = tree.root();
         uint256 leafIndex = tree.indexOf(value);
         tree.remove(value, predecessorIndex);
-        uint256 newRoot = tree.root();
+        emit LeafRemoved(leafIndex, tree.root());
+    }
 
-        _updateRoot(newRoot, oldRoot);
-        emit LeafRemoved(leafIndex, newRoot);
+    /// @dev Records the tree root as the new current root. Intermediate roots of a transaction are never
+    /// observable, so only this one is recorded. Does nothing if the root is the empty tree's (zero) or did not
+    /// change. O(1): the oldest record of the ring is overwritten.
+    function _recordRoot() internal {
+        uint256 newRoot = tree.root();
+        uint256 oldRoot = _currentRoot();
+        if (newRoot == 0 || newRoot == oldRoot) return;
+
+        uint256 slot;
+        if (recordedRoots > 0) {
+            rootRing[currentSlot].supersededAt = uint64(block.timestamp);
+            slot = (currentSlot + 1) % ROOT_RING_SIZE;
+        }
+        rootRing[slot] = RootRecord(newRoot, uint64(block.timestamp), 0);
+        currentSlot = uint8(slot);
+        if (recordedRoots < ROOT_RING_SIZE) recordedRoots++;
+
+        emit RootUpdated(newRoot, oldRoot);
     }
 
     /// @notice Verify a non-membership proof against the current root
     function verifyNonMembershipProof(LeanIMTPlusProof memory proof) external view override returns (bool) {
-        return _verifyProofAgainstRoot(proof, currentRoot);
+        return _verifyProofAgainstRoot(proof, _currentRoot());
     }
 
-    /// @notice Verify a non-membership proof against a historical root
-    function verifyProofAgainstHistoricalRoot(LeanIMTPlusProof memory proof, uint256 historicalRoot)
-        external
-        pure
-        override
-        returns (bool)
-    {
-        return _verifyProofAgainstRoot(proof, historicalRoot);
+    /// @notice Verify a non-membership proof against a recorded root that was superseded at most `maxStaleness`
+    /// seconds ago (0 = current root only). A root that was never recorded is rejected.
+    function verifyProofAgainstHistoricalRoot(
+        LeanIMTPlusProof memory proof,
+        uint256 historicalRoot,
+        uint256 maxStaleness
+    ) external view override returns (bool) {
+        return _verifyProofAgainstRoot(proof, historicalRoot) && _isKnownRoot(historicalRoot, maxStaleness);
+    }
+
+    /// @notice Whether `root` was recorded and is within the caller's tolerance: it is the current root, or it was
+    /// superseded at most `maxStaleness` seconds ago (inclusive). Every integrator passes its own tolerance;
+    /// 0 accepts the current root only.
+    function isKnownRoot(uint256 root, uint256 maxStaleness) external view override returns (bool) {
+        return _isKnownRoot(root, maxStaleness);
+    }
+
+    /// @notice When `root` became current and when it stopped being current (0 while it is current).
+    /// Both are 0 for a root that is not in the ring.
+    function rootTimestamp(uint256 root) external view override returns (uint64 appliedAt, uint64 supersededAt) {
+        if (root == 0) return (0, 0);
+        for (uint256 age = 0; age < recordedRoots; age++) {
+            RootRecord storage record = _recordFromNewest(age);
+            if (record.root == root) return (record.appliedAt, record.supersededAt);
+        }
     }
 
     function getRoot() external view override returns (uint256) {
-        return currentRoot;
+        return _currentRoot();
     }
 
-    function getRootHistory() external view override returns (uint256[] memory) {
-        return rootHistory;
+    /// @notice The recorded roots still in the ring (at most 3): oldest first, the current root last.
+    function getRootHistory() external view override returns (uint256[] memory history) {
+        history = new uint256[](recordedRoots);
+        for (uint256 age = 0; age < history.length; age++) {
+            history[history.length - 1 - age] = _recordFromNewest(age).root;
+        }
     }
 
     /// @notice Number of active leaves in the tree
@@ -75,18 +122,26 @@ abstract contract PrivateBlacklist is IBlacklist {
         return LeanIMTPlus.verifyProof(proof) && proof.root == root;
     }
 
-    function _updateRoot(uint256 newRoot, uint256 oldRoot) internal {
-        currentRoot = newRoot;
-
-        if (rootHistory.length == ROOT_HISTORY_SIZE) {
-            for (uint256 i = 0; i < ROOT_HISTORY_SIZE - 1; i++) {
-                rootHistory[i] = rootHistory[i + 1];
-            }
-            rootHistory[ROOT_HISTORY_SIZE - 1] = newRoot;
-        } else {
-            rootHistory.push(newRoot);
+    function _isKnownRoot(uint256 root, uint256 maxStaleness) private view returns (bool) {
+        if (root == 0) return false;
+        for (uint256 age = 0; age < recordedRoots; age++) {
+            RootRecord storage record = _recordFromNewest(age);
+            if (record.root != root) continue;
+            // A root can sit twice in the ring (A, B, A): any record of it inside the tolerance is enough.
+            if (record.supersededAt == 0) return true;
+            // maxStaleness 0 means current root only, even within the block that superseded the root.
+            // supersededAt <= block.timestamp always, so the subtraction cannot underflow.
+            if (maxStaleness != 0 && block.timestamp - record.supersededAt <= maxStaleness) return true;
         }
+        return false;
+    }
 
-        emit RootUpdated(newRoot, oldRoot);
+    function _currentRoot() private view returns (uint256) {
+        return recordedRoots == 0 ? 0 : rootRing[currentSlot].root;
+    }
+
+    /// @dev `age` 0 is the current record, 1 the one before it, and so on. Needs `age < recordedRoots`.
+    function _recordFromNewest(uint256 age) private view returns (RootRecord storage) {
+        return rootRing[(currentSlot + ROOT_RING_SIZE - age) % ROOT_RING_SIZE];
     }
 }

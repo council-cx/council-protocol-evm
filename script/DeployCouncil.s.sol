@@ -8,7 +8,7 @@ import {IEvidenceModule} from "src/disputes/IEvidenceModule.sol";
 
 /// @notice Deploys Council on a chain where Kleros V2 lives (Arbitrum One / Arbitrum Sepolia).
 /// Env vars:
-/// - COUNCIL_OWNER: owner allowed to execute approved add/remove
+/// - COUNCIL_OWNER: owner allowed to change the arbitrator extra data and the template ids
 /// - KLEROS_CORE: KlerosCore proxy (the arbitrator)
 /// - KLEROS_EVIDENCE_MODULE: EvidenceModule proxy
 /// - KLEROS_COURT_ID, KLEROS_MIN_JURORS, KLEROS_DISPUTE_KIT_ID: encoded into the arbitrator extraData

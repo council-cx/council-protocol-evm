@@ -1,68 +1,111 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
+import {console} from "forge-std/console.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
 import {CouncilFixture} from "./CouncilFixture.sol";
 
 /// @title CouncilE2ETest
-/// @notice End-to-end flows through request, Kleros ruling and blacklist execution
+/// @notice End-to-end flows through request, Kleros ruling and chunked blacklist execution
 contract CouncilE2ETest is CouncilFixture {
     function test_E2E_AddThenRemoveLifecycle() public {
-        uint256 addDispute = _requestAdd(addr1);
+        address[] memory list = _two(addr1, addr2);
+        uint256 addId = _requestAdd(list);
         assertFalse(council.isBlacklisted(addr1));
 
-        arbitrator.giveRuling(addDispute, ACCEPT);
+        _rule(addId, ACCEPT);
         assertFalse(council.isBlacklisted(addr1)); // ruling alone does not mutate the list
 
-        vm.prank(stranger);
-        council.add(addr1, SENTINEL_INDEX);
+        executor = stranger;
+        _executeAdd(addId, list);
+        executor = address(0);
         assertTrue(council.isBlacklisted(addr1));
-        assertEq(council.getBlacklistSize(), 1);
-        assertEq(uint256(_requestStatus(addr1)), uint256(IDisputes.RequestStatus.None));
+        assertTrue(council.isBlacklisted(addr2));
+        assertEq(council.getBlacklistSize(), 2);
+        assertEq(uint256(_status(addId)), uint256(IDisputes.RequestStatus.Executed));
 
-        uint256 removeDispute = _requestRemove(addr1);
-        arbitrator.giveRuling(removeDispute, ACCEPT);
-
-        vm.prank(stranger);
-        council.remove(addr1, SENTINEL_INDEX);
+        uint256 removeId = _approveRemove(list);
+        executor = stranger;
+        _executeRemove(removeId, list);
+        executor = address(0);
         assertFalse(council.isBlacklisted(addr1));
-        assertEq(uint256(_requestStatus(addr1)), uint256(IDisputes.RequestStatus.None));
+        assertFalse(council.isBlacklisted(addr2));
+        assertEq(uint256(_status(removeId)), uint256(IDisputes.RequestStatus.Executed));
+        assertEq(uint256(_status(addId)), uint256(IDisputes.RequestStatus.Executed)); // old record untouched
     }
 
-    function test_E2E_RejectedRequestCanBeRetriedAndAccepted() public {
-        uint256 first = _requestAdd(addr1);
-        arbitrator.giveRuling(first, REJECT);
+    function test_E2E_ChunkedExecutionAcrossTransactionsAndCallers() public {
+        address[] memory list = _range(0x100, 0x10, 7);
+        uint256 requestId = _approveAdd(list);
 
-        vm.expectRevert("No positive ruling");
-        council.add(addr1, SENTINEL_INDEX);
-        assertFalse(council.isBlacklisted(addr1));
+        executor = stranger;
+        _executeAddChunk(requestId, list, 0, 3);
+        assertEq(_cursor(requestId), 3);
+        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Approved));
 
-        _blacklist(addr1);
-        assertTrue(council.isBlacklisted(addr1));
+        executor = requester;
+        _executeAddChunk(requestId, list, 3, 4);
+        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Approved));
+
+        executor = owner;
+        _executeAddChunk(requestId, list, 4, 7);
+
+        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+        assertEq(council.getBlacklistSize(), 7);
+        for (uint256 i = 0; i < list.length; i++) {
+            assertTrue(council.isBlacklisted(list[i]));
+        }
     }
 
-    function test_E2E_RejectedRemoveKeepsAddressListed() public {
-        _blacklist(addr1);
+    function test_E2E_RejectedRequestLeavesRecordAndSameSetCanBeRequestedAnew() public {
+        address[] memory list = _two(addr1, addr2);
+        uint256 first = _requestAdd(list);
+        _rule(first, REJECT);
 
-        uint256 disputeID = _requestRemove(addr1);
-        arbitrator.giveRuling(disputeID, REJECT);
+        uint256 second = _blacklistAll(list);
+
+        assertEq(uint256(_status(first)), uint256(IDisputes.RequestStatus.Rejected));
+        assertEq(uint256(_status(second)), uint256(IDisputes.RequestStatus.Executed));
+        assertTrue(council.isBlacklisted(addr1));
+        assertTrue(council.isBlacklisted(addr2));
+    }
+
+    function test_E2E_RejectedRemoveKeepsAddressesListed() public {
+        address[] memory list = _two(addr1, addr2);
+        _blacklistAll(list);
+
+        uint256 removeId = _requestRemove(list);
+        _rule(removeId, REJECT);
 
         assertTrue(council.isBlacklisted(addr1));
-        vm.expectRevert("No positive ruling");
-        council.remove(addr1, SENTINEL_INDEX);
+        assertTrue(council.isBlacklisted(addr2));
+        assertEq(uint256(_status(removeId)), uint256(IDisputes.RequestStatus.Rejected));
+    }
+
+    function test_E2E_LinkingToListedAddressNeedsNewRequestThatCannotIncludeIt() public {
+        _blacklist(addr1);
+
+        // The listed address cannot ride in a new add request: its own evidence track is the closed request
+        address[] memory list = _two(addr1, addr2);
+        vm.prank(requester);
+        vm.expectRevert("Already blacklisted");
+        council.addRequest{value: cost}(list, EVIDENCE);
+
+        uint256 linked = _blacklist(addr2);
+        assertEq(linked, 2);
     }
 
     function test_E2E_ConcurrentDisputesResolveIndependently() public {
-        uint256 d1 = _requestAdd(addr1);
-        uint256 d2 = _requestAdd(addr2);
-        uint256 d3 = _requestAdd(addr3);
+        uint256 r1 = _requestAdd(_one(addr1));
+        uint256 r2 = _requestAdd(_one(addr2));
+        uint256 r3 = _requestAdd(_one(addr3));
 
-        arbitrator.giveRuling(d2, ACCEPT);
-        arbitrator.giveRuling(d1, REJECT);
-        arbitrator.giveRuling(d3, ACCEPT);
+        _rule(r2, ACCEPT);
+        _rule(r1, REJECT);
+        _rule(r3, ACCEPT);
 
-        council.add(addr2, SENTINEL_INDEX);
-        council.add(addr3, FIRST_LEAF_INDEX);
+        _executeAdd(r2, _one(addr2));
+        _executeAdd(r3, _one(addr3));
 
         assertFalse(council.isBlacklisted(addr1));
         assertTrue(council.isBlacklisted(addr2));
@@ -70,12 +113,26 @@ contract CouncilE2ETest is CouncilFixture {
         assertEq(council.getBlacklistSize(), 2);
     }
 
-    function test_E2E_RootHistoryGrowsWithEachAdd() public {
+    function test_E2E_OverlappingRequestsSecondExecutesWithSkips() public {
+        address[] memory a = _range(0x100, 0x100, 4); // 100..400
+        address[] memory b = _range(0x300, 0x100, 4); // 300..600
+        uint256 idA = _approveAdd(a);
+        uint256 idB = _approveAdd(b);
+
+        _executeAdd(idA, a);
+        _executeAddChunk(idB, b, 0, 2); // 300 and 400 are skipped
+        _executeAddChunk(idB, b, 2, 4);
+
+        assertEq(uint256(_status(idB)), uint256(IDisputes.RequestStatus.Executed));
+        assertEq(council.getBlacklistSize(), 6);
+        assertTrue(council.isBlacklisted(address(0x600)));
+    }
+
+    function test_E2E_RootHistoryGrowsWithEachExecutedChunk() public {
         _blacklist(addr1);
         uint256 rootAfterFirst = council.getRoot();
 
-        _approveAdd(addr2);
-        council.add(addr2, FIRST_LEAF_INDEX); // predecessor is addr1, stored after the zero sentinel leaf
+        _blacklist(addr2);
 
         assertNotEq(council.getRoot(), rootAfterFirst);
         assertEq(council.getRootHistory().length, 2);
@@ -84,7 +141,7 @@ contract CouncilE2ETest is CouncilFixture {
 
     function test_E2E_FeesAccumulateInArbitrator() public {
         _blacklist(addr1);
-        _approveRemove(addr1);
+        _approveRemove(_one(addr1));
 
         assertEq(address(arbitrator).balance, cost * 2);
         assertEq(address(council).balance, 0);
@@ -94,8 +151,99 @@ contract CouncilE2ETest is CouncilFixture {
         vm.prank(owner);
         council.setArbitratorExtraData(hex"abcd");
 
-        _requestAdd(addr1);
+        _requestAdd(_one(addr1));
 
         assertEq(arbitrator.lastExtraData(), hex"abcd");
+    }
+
+    function test_E2E_GasOfNineAddressesInTwoChunks() public {
+        address[] memory list = _range(0x100, 0x100, 9);
+        uint256 requestId = _approveAdd(list);
+
+        uint256 gasBefore = gasleft();
+        _executeAddChunk(requestId, list, 0, 4);
+        uint256 firstChunk = gasBefore - gasleft();
+        gasBefore = gasleft();
+        _executeAddChunk(requestId, list, 4, 9);
+        uint256 secondChunk = gasBefore - gasleft();
+
+        console.log("gas first 4-address chunk (incl. test mirror):", firstChunk);
+        console.log("gas second 5-address chunk (incl. test mirror):", secondChunk);
+        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+    }
+
+    // ----------------------------------------------------------------- Fuzz
+
+    /// forge-config: default.fuzz.runs = 32
+    function testFuzz_E2E_AnyChunkSplitExecutesTheWholeList(uint256 seed, uint256 n) public {
+        address[] memory list = _sortedList(seed, n);
+        uint256 requestId = _approveAdd(list);
+
+        uint256 from;
+        uint256 step;
+        while (from < list.length) {
+            uint256 size = 1 + (uint256(keccak256(abi.encode(seed, step++))) % (list.length - from));
+            executor = address(uint160(0x5000 + step)); // a different caller each time
+            _executeAddChunk(requestId, list, from, from + size);
+            from += size;
+            assertEq(_cursor(requestId), from);
+        }
+
+        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+        assertEq(council.getBlacklistSize(), list.length);
+        for (uint256 i = 0; i < list.length; i++) {
+            assertTrue(council.isBlacklisted(list[i]));
+        }
+    }
+
+    /// forge-config: default.fuzz.runs = 32
+    function testFuzz_E2E_AddThenRemoveSplitList(uint256 seed, uint256 n) public {
+        address[] memory list = _sortedList(seed, n);
+        _blacklistAll(list);
+
+        uint256 removeId = _approveRemove(list);
+        uint256 half = list.length / 2;
+        if (half > 0) _executeRemoveChunk(removeId, list, 0, half);
+        _executeRemoveChunk(removeId, list, half, list.length);
+
+        assertEq(uint256(_status(removeId)), uint256(IDisputes.RequestStatus.Executed));
+        assertEq(council.getBlacklistSize(), 0);
+        for (uint256 i = 0; i < list.length; i++) {
+            assertFalse(council.isBlacklisted(list[i]));
+        }
+    }
+
+    /// forge-config: default.fuzz.runs = 32
+    function testFuzz_E2E_OverlappingRequestsAlwaysFinish(uint16 maskA, uint16 maskB) public {
+        maskA = uint16(bound(maskA, 1, 511)); // 9 bits: at most MAX_ADDRESSES_PER_REQUEST addresses
+        maskB = uint16(bound(maskB, 1, 511));
+        address[] memory a = _fromMask(maskA);
+        address[] memory b = _fromMask(maskB);
+        uint256 idA = _approveAdd(a);
+        uint256 idB = _approveAdd(b);
+
+        _executeAdd(idA, a);
+        _executeAdd(idB, b);
+
+        assertEq(uint256(_status(idB)), uint256(IDisputes.RequestStatus.Executed));
+        assertEq(council.getBlacklistSize(), _popcount(uint256(maskA) | uint256(maskB)));
+        for (uint256 i = 0; i < b.length; i++) {
+            assertTrue(council.isBlacklisted(b[i]));
+        }
+    }
+
+    /// @dev Address `0x100 * (i + 1)` is in the list when bit `i` is set; the list stays ascending.
+    function _fromMask(uint16 mask) private pure returns (address[] memory list) {
+        list = new address[](_popcount(mask));
+        uint256 k;
+        for (uint256 i = 0; i < 16; i++) {
+            if (mask & (1 << i) != 0) list[k++] = address(uint160(0x100 * (i + 1)));
+        }
+    }
+
+    function _popcount(uint256 x) private pure returns (uint256 count) {
+        for (; x != 0; x >>= 1) {
+            count += x & 1;
+        }
     }
 }
