@@ -18,25 +18,24 @@ reporter ──request + evidence──▶ Council ──opens dispute──▶ 
 The `Council` contract keeps one list of addresses and exposes it two ways:
 
 - **Public mapping.** Anyone can call `isBlacklisted(address)` for a real-time check. This is what exchanges, wallets and protocols read.
-- **Private merkle tree.** The same addresses are stored in a LeanIMT+ tree (a sorted merkle tree). It lets a user prove an address is *not* in the list without revealing it. The contract keeps the last 100 roots, so a proof generated a few blocks ago is still accepted if the list changes while the user is proving.
+- **Private merkle tree.** The same addresses are stored in a LeanIMT+ tree (a sorted merkle tree). It lets a user prove an address is *not* in the list without revealing it. The contract records the tree root once per update transaction and keeps the last 3 roots with timestamps. A verifier that wants to tolerate a list change while the user is proving passes its own tolerance (`isKnownRoot(root, maxStaleness)`: the root is current, or was replaced at most that many seconds ago). A root that was never recorded is always rejected.
 
 Both views are updated together in a single call, so they cannot drift apart.
 
-## 2. Adding or removing an address
+## 2. Adding or removing addresses
 
 Every change goes through a dispute. There is no admin who can edit the list directly.
 
-1. **Request.** Anyone calls `addRequest` (or `removeRequest`) with the address, a link to evidence stored on IPFS, and the dispute fee. The evidence file can be in any format.
-2. **Dispute.** The contract opens a two-choice dispute on [Kleros](https://kleros.io) (accept or reject) and publishes the evidence so jurors can see it. Anyone, including the flagged address, can add more evidence while the dispute is open.
-3. **Ruling.** Kleros jurors vote. The ruling can be appealed, and appeals are funded inside Kleros. Only the **final** ruling counts.
-4. **Execution.** Anyone can trigger the ruling. If jurors accepted the request, it is marked approved.
-5. **List update.** Anyone can then call `add` or `remove` for the approved request. The approval can be used once, and only for the action it was granted for. An approval to add cannot be used to remove, and an old approval cannot be replayed.
+1. **Request.** Anyone calls `addRequest` (or `removeRequest`) with a **list of addresses** (sorted, no duplicates, up to 9: the most that one `add` transaction can always execute, see [Kleros Integration](/context/KLEROS_INTEGRATION)), a link to the evidence stored on IPFS, and the dispute fee. One request is one dispute for the whole set. The evidence file is one document organised per address (the case for each address and how it relates to other blacklisted addresses); see the evidence format in [Kleros Integration](/context/KLEROS_INTEGRATION).
+2. **Dispute.** The contract opens a two-choice dispute on [Kleros](https://kleros.io) (accept or reject) and publishes the evidence so jurors can see it. Anyone, including the flagged addresses, can add more evidence while the dispute is open.
+3. **Ruling.** Kleros jurors vote. The ruling can be appealed, and appeals are funded inside Kleros. Only the **final** ruling counts, and it covers the **whole set**: if one address in a 9-address request is wrong, jurors must reject all 9. Requesters should keep a request to one coherent case.
+4. **Approval.** Anyone can trigger the ruling. If jurors accepted the request, it is marked approved and queued behind the requests that were approved before it.
+5. **List update, in order.** Approved requests are executed **one after another, in the order of their final rulings**, not in the order they were created: a request created earlier can be ruled later, and the later decision must win. Anyone can call `add` or `remove` with the next chunk of the request whose turn it is. Every chunk is checked against a commitment stored when the request was made, so only the approved addresses, in order, can be processed. If an address was already added (or removed) by another request in the meantime, it is skipped, so an approved request always finishes. A request that is approved but not yet executed holds back the requests approved after it (pending and rejected requests never hold anything back), so Council executes promptly, and anyone can finish a stuck one.
 
-If jurors reject the request, or refuse to rule, it is cleared and the address is left unchanged. A new request can be filed later with new evidence.
-
+If jurors reject the request, or refuse to rule, the request is marked rejected. **Closed requests (rejected or fully executed) are permanent and nobody can modify them.** To change anything about those addresses, someone opens a **new request** whose evidence references the old request or dispute. Linking a new address to an already blacklisted address is also a new request.
 ### Removals and appeals
 
-Removal works the same way as addition, with the roles reversed. The owner of a flagged address submits counter-evidence, jurors decide, and an approved removal takes the address off both views of the list. In the private tree the entry is blanked rather than deleted, so earlier roots stay valid.
+Removal works the same way as addition, with the roles reversed. The owner of a flagged address submits counter-evidence, jurors decide, and an approved removal takes the address off both views of the list. In the private tree the entry is blanked rather than deleted. Roots recorded before the removal stay acceptable only while they are among the last 3 and within the verifier's own staleness tolerance.
 
 ## 3. The AI judges
 

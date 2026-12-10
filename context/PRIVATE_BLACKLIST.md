@@ -16,7 +16,7 @@ The blacklist is the single source of truth. `add` / `remove` are gated by Klero
 
 2. **Private LeanIMT+ tree**
    - Uses Incremental Merkle Tree Plus (LeanIMT+) to manage addresses as a merkle tree
-   - Maintains root history for proofs against recent states
+   - Maintains a 3-root history with timestamps for proofs against recent states
    - Supports ZK non-membership proofs
    - Used for private queries without revealing queried address
 
@@ -67,7 +67,7 @@ remove(address _addr, uint256 predecessorIndex)
 
 The public mapping entry is cleared and the leaf is tombstoned (`{0, 0}`) via LeanIMT+ `remove`; the predecessor is relinked to the removed leaf's `nextValue`. This:
 - Keeps Merkle positions stable (no shifting or rebalancing)
-- Keeps historical roots valid
+- Leaves older roots recognisable for as long as they stay in the 3-root ring
 - Never reuses the slot
 
 #### Verifying Proofs
@@ -78,20 +78,24 @@ verifyNonMembershipProof(LeanIMTPlusProof memory proof) returns (bool)
 
 Verifies that a user's proof is valid against the current tree root. The proof claims the user's address is **not** in the tree.
 
-Optionally verify against historical roots:
+Optionally verify against a recent root:
 ```solidity
-verifyProofAgainstHistoricalRoot(LeanIMTPlusProof memory proof, uint256 historicalRoot)
+verifyProofAgainstHistoricalRoot(LeanIMTPlusProof memory proof, uint256 historicalRoot, uint256 maxStaleness)
 ```
 
-This allows proofs generated against older tree states to be verified, accommodating network delays in proof generation.
+This accepts proofs generated against an older tree state, accommodating delays in proof generation. Each integrator picks its own `maxStaleness` in seconds; the contract hardcodes no window. `maxStaleness = 0` accepts the current root only.
 
 ## Root History Management
 
-The contract maintains the last 100 merkle roots:
+The contract keeps a ring of the 3 most recent roots, each with timestamps:
 
-- **Current Root**: The root of the latest tree state
-- **Root History**: Array of previous 100 roots, allowing ~100 blocks of historical proof verification
-- **Circular Buffer**: When history exceeds 100, oldest root is removed
+- **`RootRecord`**: `{ root, appliedAt, supersededAt }`. `supersededAt` is zero while the root is current.
+- **`getRoot()`** returns the current root and **`getRootHistory()`** returns up to 3 roots, oldest first, current last.
+- **`rootTimestamp(root)`** returns `(appliedAt, supersededAt)`.
+- **`isKnownRoot(root, maxStaleness)`** is true when the root is current, or was superseded at most `maxStaleness` seconds ago and is still in the ring.
+- A root is recorded once per transaction (`RootUpdated(newRoot, oldRoot)`), even when one `add` inserts several addresses.
+
+A count alone does not bound time, so the timestamps matter: an address added after a root was superseded must not keep using a clean proof from that root. Integrators that want tight security use `maxStaleness = 0`.
 
 This handles the scenario where:
 1. User downloads tree and starts proof generation
@@ -194,6 +198,8 @@ contract Blacklist {
 
 ### For Multiple Tree Sizes
 
+> **Superseded (research, not yet adopted):** measurements show per-size circuits are not worth their artifact and ceremony cost, and this design does not scale past roughly 10M addresses. See [Scaling the Private Blacklist](/context/PRIVATE_BLACKLIST_SCALING).
+
 As mentioned in the proposal, create separate circuits for different tree sizes:
 
 ```
@@ -215,7 +221,7 @@ Each has different depth and proves against the appropriate tree size.
 
 ### Proof Validity
 - Non-membership proofs require proof of predecessor's correctness
-- Root must be verified against contract's root history
+- Root must be accepted by `isKnownRoot(root, maxStaleness)`
 - Stateless verification without tree pinning will accept attacker-crafted roots
 
 ### Post-Quantum
