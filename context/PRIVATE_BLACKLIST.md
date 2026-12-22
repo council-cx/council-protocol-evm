@@ -260,28 +260,6 @@ Removing (by replacement):
 Proof verification:
 - ~300k-400k gas on-chain (Groth16 verification)
 
-## Testing
-
-Run tests:
-```bash
-forge test --match-contract BlacklistTest -vv
-```
-
-Tests cover:
-- ✅ Adding addresses
-- ✅ Removing addresses  
-- ✅ Root updates
-- ✅ Root history
-- ✅ Access control
-- ⚠️ Full proof verification (requires Circom circuit)
-
-## Future Enhancements
-
-1. **Rotortree Optimization**: Evaluate n-ary trees for faster updates
-2. **Batch Operations**: Add `removeMany` for efficient bulk operations
-3. **Different Hashing**: Support alternative Poseidon variants
-4. **Rollup Integration**: Deploy on L2 for reduced costs
-5. **Privacy Pool**: Combine with privacy pool for user privacy
 
 ## References
 
