@@ -5,6 +5,9 @@
       "rev": "f3dae6e6ee381f25eb6a246f7da9b85c91a68219"
     }
   },
+  "lib/kleros-v2": {
+    "rev": "040e0c0e02733d284df119a6e42a42fd796bab31"
+  },
   "lib\\openzeppelin-contracts": {
     "tag": {
       "name": "v5.7.0",
