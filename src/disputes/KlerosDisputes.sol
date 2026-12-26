@@ -148,7 +148,9 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         bytes32 remainingHash
     ) internal {
         Request storage request = requests[requestId];
-        require(request.status == RequestStatus.Approved && request.requestType == requestType, "No positive ruling");
+
+        require(request.status == RequestStatus.Approved, "No positive ruling");
+        require(request.requestType == requestType, "Incorrect request type");
         require(request.approvalSeq == nextToExecute, "Out of order");
         require(chunk.length > 0, "Empty chunk");
         require(chunk.length <= request.count - request.cursor, "Chunk exceeds request");

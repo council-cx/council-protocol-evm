@@ -9,19 +9,26 @@ import {KlerosDisputes} from "./disputes/KlerosDisputes.sol";
 import {IEvidenceModule} from "./disputes/IEvidenceModule.sol";
 
 /// @title Council
-/// @notice A blacklist (public mapping + private tree) and a dispute engine adaptor to Kleros.
-/// Every blacklist change needs a positive Kleros ruling on a prior request, which covers a whole set of addresses.
+/// @notice A blacklist that allows users to add or remove addresses.
+/// @dev The addition and removal requests need to be approved through a Kleros dispute.
 contract Council is Ownable, PublicBlacklist, PrivateBlacklist, KlerosDisputes {
+    /// @notice Initializes the Council contract
+    /// @param initialOwner Can setup the courtID, minJurors, disputeKitID and templates id
+    /// @param arbitrator_ The arbitrator contract (KlerosCore) used for disputes
+    /// @param evidenceModule_ The evidence module contract used for disputes
+    /// @param extraData Extra data for the arbitrator, encoded as `abi.encode(courtID, minJurors, disputeKitID)`
+    /// @param addTemplateId_ The template ID used for add requests
+    /// @param removeTemplateId_ The template ID used for remove requests
     constructor(
         address initialOwner,
         IArbitratorV2 arbitrator_,
         IEvidenceModule evidenceModule_,
-        bytes memory arbitratorExtraData_,
+        bytes memory extraData,
         uint256 addTemplateId_,
         uint256 removeTemplateId_
     )
         Ownable(initialOwner)
-        KlerosDisputes(arbitrator_, evidenceModule_, arbitratorExtraData_, addTemplateId_, removeTemplateId_)
+        KlerosDisputes(arbitrator_, evidenceModule_, extraData, addTemplateId_, removeTemplateId_)
     {}
 
     /// @notice Execute the next chunk of an approved add request. Permissionless: a request can be executed over
@@ -29,18 +36,23 @@ contract Council is Ownable, PublicBlacklist, PrivateBlacklist, KlerosDisputes {
     /// Approved requests run strictly in the order of their rulings: the request must be `nextToExecute`.
     /// @param requestId The approved request
     /// @param chunk The next addresses of the request's list, in order, starting at the request's cursor
-    /// @param lowLeafIndexes PRIVATE: per address, physical index of the predecessor leaf in the LeanIMT+ sorted list
+    /// @param lowLeavesIndexes PRIVATE: per address, physical index of the predecessor leaf in the LeanIMT+ sorted list
     /// (ignored for skipped addresses)
     /// @param remainingHash Hash of the addresses that follow `chunk` (bytes32(0) for the last chunk)
-    function add(uint256 requestId, address[] calldata chunk, uint256[] calldata lowLeafIndexes, bytes32 remainingHash)
-        external
-    {
-        require(chunk.length == lowLeafIndexes.length, "Length mismatch");
-        _advanceRequest(requestId, RequestType.Add, chunk, remainingHash);
+    function add(
+        uint256 requestId,
+        address[] calldata chunk,
+        uint256[] calldata lowLeavesIndexes,
+        bytes32 remainingHash
+    ) external {
+        require(chunk.length == lowLeavesIndexes.length, "Length mismatch");
+        KlerosDisputes._advanceRequest(requestId, RequestType.Add, chunk, remainingHash);
+
         for (uint256 i = 0; i < chunk.length; i++) {
-            _addOne(requestId, chunk[i], lowLeafIndexes[i]);
+            _addOne(requestId, chunk[i], lowLeavesIndexes[i]);
         }
-        _recordRoot();
+
+        PrivateBlacklist._recordRoot();
     }
 
     /// @notice Execute the next chunk of an approved remove request. Same rules as `add`; addresses already
@@ -53,11 +65,13 @@ contract Council is Ownable, PublicBlacklist, PrivateBlacklist, KlerosDisputes {
         bytes32 remainingHash
     ) external {
         require(chunk.length == predecessorIndexes.length, "Length mismatch");
-        _advanceRequest(requestId, RequestType.Remove, chunk, remainingHash);
+        KlerosDisputes._advanceRequest(requestId, RequestType.Remove, chunk, remainingHash);
+
         for (uint256 i = 0; i < chunk.length; i++) {
             _removeOne(requestId, chunk[i], predecessorIndexes[i]);
         }
-        _recordRoot();
+
+        PrivateBlacklist._recordRoot();
     }
 
     /// @notice Only affects disputes created after the change.
@@ -76,13 +90,13 @@ contract Council is Ownable, PublicBlacklist, PrivateBlacklist, KlerosDisputes {
     /// @param addrs Non-empty, at most MAX_ADDRESSES_PER_REQUEST, strictly ascending, none blacklisted yet
     /// @param evidenceURI IPFS path to the evidence, e.g. "/ipfs/Qm..."
     function addRequest(address[] calldata addrs, string calldata evidenceURI) external payable {
-        _openRequest(addrs, RequestType.Add, evidenceURI);
+        KlerosDisputes._openRequest(addrs, RequestType.Add, evidenceURI);
     }
 
     /// @notice Open ONE dispute asking to remove every address of `addrs` from the blacklist. Same rules as
     /// `addRequest`, except every address must currently be blacklisted.
     function removeRequest(address[] calldata addrs, string calldata evidenceURI) external payable {
-        _openRequest(addrs, RequestType.Remove, evidenceURI);
+        KlerosDisputes._openRequest(addrs, RequestType.Remove, evidenceURI);
     }
 
     function _isListed(address addr) internal view override returns (bool) {
