@@ -16,6 +16,7 @@ abstract contract PublicBlacklist is IBlacklist {
 
         isBlacklisted[addr] = true;
 
+        // forge-lint: disable-next-line(reentrancy-events)
         emit AddressBlacklisted(addr);
     }
 
@@ -26,6 +27,7 @@ abstract contract PublicBlacklist is IBlacklist {
 
         isBlacklisted[addr] = false;
 
+        // forge-lint: disable-next-line(reentrancy-events)
         emit AddressUnblacklisted(addr);
     }
 }

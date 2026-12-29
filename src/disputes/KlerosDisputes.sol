@@ -82,6 +82,7 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
 
         evidenceModule.submitEvidence(disputeID, _evidenceJson(numberOfActions, hashChain, evidenceURI));
 
+        // forge-lint: disable-next-line(reentrancy-events)
         emit RequestCreated(requestId, disputeID, msg.sender, evidenceURI, numberOfActions, hashChain);
         _emitAddressRequestedEvent(requestId, actions);
     }
@@ -148,7 +149,7 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         require(numberOfActions <= MAX_ADDRESSES_PER_REQUEST, "Too many addresses");
         require(actions[0].addr != address(0), "Zero address at start of the list");
 
-        bytes32 accumulator;
+        bytes32 accumulator = bytes32(0);
 
         for (uint256 i = numberOfActions; i > 0; i--) {
             ActionType actionType = actions[i - 1].actionType;
@@ -180,6 +181,7 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
     /// @param actions The list of action items being requested
     function _emitAddressRequestedEvent(uint256 requestId, Action[] calldata actions) private {
         for (uint256 i = 0; i < actions.length; i++) {
+            // forge-lint: disable-next-line(reentrancy-events)
             emit AddressRequested(requestId, actions[i].addr, actions[i].actionType);
         }
     }

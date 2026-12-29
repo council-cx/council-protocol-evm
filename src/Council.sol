@@ -68,6 +68,7 @@ contract Council is PublicBlacklist, PrivateBlacklist, KlerosDisputes {
     /// @param lowLeafIndex The index of the leaf in the private Merkle tree
     function _addOne(uint256 requestId, address addr, uint256 lowLeafIndex) private {
         if (isBlacklisted[addr]) {
+            // forge-lint: disable-next-line(reentrancy-events)
             emit AddressSkipped(requestId, addr);
             return;
         }
@@ -83,6 +84,7 @@ contract Council is PublicBlacklist, PrivateBlacklist, KlerosDisputes {
     /// @param predecessorIndex The index of the predecessor in the private Merkle tree
     function _removeOne(uint256 requestId, address addr, uint256 predecessorIndex) private {
         if (!isBlacklisted[addr]) {
+            // forge-lint: disable-next-line(reentrancy-events)
             emit AddressSkipped(requestId, addr);
             return;
         }

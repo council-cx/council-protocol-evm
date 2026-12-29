@@ -35,6 +35,8 @@ abstract contract PrivateBlacklist is IBlacklist {
         uint256 value = uint256(uint160(addr));
 
         tree.insert(value, lowLeafIndex);
+
+        // forge-lint: disable-next-line(reentrancy-events)
         emit LeafInserted(tree.indexOf(value), tree.root());
     }
 
@@ -44,6 +46,8 @@ abstract contract PrivateBlacklist is IBlacklist {
 
         uint256 leafIndex = tree.indexOf(value);
         tree.remove(value, predecessorIndex);
+
+        // forge-lint: disable-next-line(reentrancy-events)
         emit LeafRemoved(leafIndex, tree.root());
     }
 
@@ -64,6 +68,7 @@ abstract contract PrivateBlacklist is IBlacklist {
         currentSlot = uint8(slot);
         if (recordedRoots < ROOT_RING_SIZE) recordedRoots++;
 
+        // forge-lint: disable-next-line(reentrancy-events)
         emit RootUpdated(newRoot, oldRoot);
     }
 
