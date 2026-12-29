@@ -8,12 +8,11 @@ import {MockArbitrator} from "./mocks/MockArbitrator.sol";
 import {MockEvidenceModule} from "./mocks/MockEvidenceModule.sol";
 
 /// @notice Shared deployment and helpers for the Council test suites.
-/// @dev The private tree is not readable, so we mirror its physical leaf layout (sentinel at 0, one slot per insert, tombstones on removal)
 abstract contract CouncilFixture is Test {
     uint256 internal constant REFUSE = 0;
     uint256 internal constant ACCEPT = 1;
     uint256 internal constant REJECT = 2;
-    uint256 internal constant REQUEST_TEMPLATE = 7;
+    uint256 internal constant REQUEST_TEMPLATE_ID = 7;
     string internal constant EVIDENCE = "/ipfs/QmWQV5ZFFhEJiW8Lm7ay2zLxC2XS4wx1b2W7FfdrLMyQQc";
 
     uint256 internal cost;
@@ -33,9 +32,11 @@ abstract contract CouncilFixture is Test {
     function setUp() public virtual {
         arbitrator = new MockArbitrator();
         evidenceModule = new MockEvidenceModule();
-        council =
-            new Council(arbitrator, evidenceModule, abi.encode(uint256(1), uint256(3), uint256(1)), REQUEST_TEMPLATE);
         cost = arbitrator.COST();
+
+        bytes memory extraData = abi.encode(uint256(1), uint256(3), uint256(1));
+        council = new Council(arbitrator, evidenceModule, extraData, REQUEST_TEMPLATE_ID);
+
         vm.deal(requester, 10 ether);
     }
 
@@ -55,6 +56,7 @@ abstract contract CouncilFixture is Test {
     /// @dev `n` strictly ascending addresses: start, start + step, ...
     function _range(uint160 start, uint160 step, uint256 n) internal pure returns (address[] memory list) {
         list = new address[](n);
+
         for (uint256 i = 0; i < n; i++) {
             list[i] = address(start + uint160(i) * step);
         }
@@ -64,14 +66,18 @@ abstract contract CouncilFixture is Test {
     function _sortedList(uint256 seed, uint256 n) internal pure returns (address[] memory list) {
         list = new address[](bound(n, 1, 9));
         uint160 current = uint160(bound(seed, 1, 1e12));
+
         for (uint256 i = 0; i < list.length; i++) {
-            current += uint160(1 + (uint256(keccak256(abi.encode(seed, i))) % 1000));
+            bytes32 hash = keccak256(abi.encode(seed, i));
+            current += uint160(1 + (uint256(hash) % 1000));
+
             list[i] = address(current);
         }
     }
 
     function _slice(address[] memory list, uint256 from, uint256 to) internal pure returns (address[] memory part) {
         part = new address[](to - from);
+
         for (uint256 i = from; i < to; i++) {
             part[i - from] = list[i];
         }
@@ -84,6 +90,7 @@ abstract contract CouncilFixture is Test {
     {
         require(list.length == indexes.length, "Length mismatch");
         items = new IDisputes.Action[](list.length);
+
         for (uint256 i = 0; i < list.length; i++) {
             items[i] = IDisputes.Action({addr: list[i], requiredIndex: indexes[i], actionType: actionType});
         }
