@@ -49,6 +49,7 @@ contract PublicBlacklistTest is CouncilFixture {
         emit IDisputes.RequestConsumed(requestId);
         vm.expectEmit(true, false, false, false, address(council));
         emit IBlacklist.AddressUnblacklisted(addr1);
+
         _executeRemove(requestId, _one(addr1));
     }
 
@@ -73,13 +74,16 @@ contract PublicBlacklistTest is CouncilFixture {
 
     function test_StrangerCannotExecuteWithoutRuling() public {
         address[] memory list = _one(addr1);
+        uint256 requestId = _requestAdd(list);
         uint256[] memory hints = new uint256[](1);
 
         executor = stranger;
+
         vm.expectRevert("No positive ruling");
-        council.executeRequest(1, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
         vm.expectRevert("No positive ruling");
-        council.executeRequest(1, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0));
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0));
+
         executor = address(0);
     }
 
@@ -96,19 +100,22 @@ contract PublicBlacklistTest is CouncilFixture {
         address[] memory list = _one(addr1);
         uint256[] memory hints = new uint256[](1);
         uint256 rejected = _requestAdd(list);
-        _rule(rejected, REJECT);
         uint256 refused = _requestAdd(list);
+
         _rule(refused, REFUSE);
+        _rule(rejected, REJECT);
 
         vm.expectRevert("No positive ruling");
         council.executeRequest(rejected, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
         vm.expectRevert("No positive ruling");
         council.executeRequest(refused, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+
         assertFalse(council.isBlacklisted(addr1));
     }
 
     function test_CannotReExecuteRequest() public {
         address[] memory list = _one(addr1);
+        // Creates an add request and execute it
         uint256 requestId = _blacklist(addr1);
         uint256[] memory hints = new uint256[](1);
 
