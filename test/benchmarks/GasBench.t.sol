@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {FilledTreeFixture} from "./fixtures/FilledTreeFixture.sol";
+import {FilledTreeFixture} from "../fixtures/FilledTreeFixture.sol";
 
 /// @title GasBenchTest
 /// @notice Reproduces the measurements behind `MAX_ADDRESSES_PER_REQUEST`. Does nothing unless BENCH_MAX is set:

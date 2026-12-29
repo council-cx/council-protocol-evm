@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {Test} from "forge-std/Test.sol";
+import {Test} from "../../lib/forge-std/src/Test.sol";
 import {Council} from "src/Council.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {MockArbitrator} from "./mocks/MockArbitrator.sol";
-import {MockEvidenceModule} from "./mocks/MockEvidenceModule.sol";
+import {MockArbitrator} from "../mocks/MockArbitrator.sol";
+import {MockEvidenceModule} from "../mocks/MockEvidenceModule.sol";
 
 /// @notice Shared deployment and helpers for the Council test suites.
 abstract contract CouncilFixture is Test {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {FilledTreeFixture} from "./fixtures/FilledTreeFixture.sol";
+import {FilledTreeFixture} from "../fixtures/FilledTreeFixture.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
 
 /// @title AddressesPerTransactionTest

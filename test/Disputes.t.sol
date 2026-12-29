@@ -74,8 +74,8 @@ contract DisputesTest is CouncilFixture {
         assertEq(
             evidence,
             string.concat(
-                '{"name":"Request to update blacklist","description":"Submitted by 0x0000000000000000000000000000000000000002',
-                " to update 2 address action(s). List hash ",
+                '{"name":"Request to update blacklist","description":"Created by 0x0000000000000000000000000000000000000002',
+                " to update 2 address(es). List hash ",
                 Strings.toHexString(uint256(_hashFromAdd(list, 0)), 32),
                 '","fileURI":"',
                 EVIDENCE,
