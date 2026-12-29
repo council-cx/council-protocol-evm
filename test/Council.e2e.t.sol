@@ -82,19 +82,6 @@ contract CouncilE2ETest is CouncilFixture {
         assertEq(uint256(_status(removeId)), uint256(IDisputes.RequestStatus.Rejected));
     }
 
-    function test_E2E_LinkingToListedAddressNeedsNewRequestThatCannotIncludeIt() public {
-        _blacklist(addr1);
-
-        // The listed address cannot ride in a new add request: its own evidence track is the closed request
-        address[] memory list = _two(addr1, addr2);
-        vm.prank(requester);
-        vm.expectRevert("Already blacklisted");
-        council.addRequest{value: cost}(list, EVIDENCE);
-
-        uint256 linked = _blacklist(addr2);
-        assertEq(linked, 2);
-    }
-
     function test_E2E_ConcurrentDisputesResolveIndependently() public {
         uint256 r1 = _requestAdd(_one(addr1));
         uint256 r2 = _requestAdd(_one(addr2));

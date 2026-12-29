@@ -8,61 +8,34 @@ import {IDisputes} from "./IDisputes.sol";
 import {IEvidenceModule} from "./IEvidenceModule.sol";
 
 /// @title KlerosDisputes
-/// @notice Adaptor to Kleros V2: add/remove requests for a set of addresses are arbitrated by a Kleros court.
-/// @dev `rule()` only records the outcome. The mutation itself happens in `add`/`remove`, in chunks, because
-/// the private tree needs index hints and each insert is expensive.
-///
-/// Set commitment: addresses are sorted ascending and unique. The hash chain is built from the END of the list:
-///   h(n) = 0,  h(i) = keccak256(abi.encode(addr[i], h(i + 1))),  addressesHash = h(0).
-/// Executing a chunk starting at `cursor` needs the hash of the list after the chunk. Folding the chunk over that
-/// hash must reproduce the stored `remainingHash`, so EVERY chunk is verified before it is applied (a forward
-/// chain could only be checked at the very end, after wrong addresses were already blacklisted).
-///
-/// Execution order: approved requests are executed one at a time, in the order of their FINAL RULINGS (not of their
-/// creation). Otherwise an old approval could be applied after a newer, contradicting decision and undo it.
-/// Pending and rejected requests never take part in the queue.
+/// @notice add and remove requests functions for a set of addresses are arbitrated by a Kleros V2 court.
+/// @dev `rule()` only records the outcome. The mutation itself happens in `add`/`remove` in chunks
 abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
-    uint256 public constant NUMBER_OF_CHOICES = 2; // 1 = accept the request, 2 = reject it. 0 = refused to rule
+    // 1 = accept the request, 2 = reject it. 0 = refused to rule
+    uint256 public constant NUMBER_OF_CHOICES = 2;
     uint256 public constant RULING_ACCEPT = 1;
-    /// @notice Largest request that ONE `add` transaction can execute in full, on a tree of any realistic size.
-    /// @dev Derived from the single-transaction gas cap, not chosen by hand.
-    ///
-    /// Cap: since the Fusaka upgrade (3 Dec 2025) EIP-7825 limits every Ethereum mainnet transaction to
-    /// 2^24 = 16,777,216 gas, which is stricter than the block gas limit: https://eips.ethereum.org/EIPS/eip-7825
-    /// Budget: 16,777,216 * 90 / 100 = 15,099,494 gas (10 percent safety margin).
-    ///
-    /// Measured on 2026-12-10 with `Council.add` (tree insert, public mapping write, events, calldata, hash-chain
-    /// fold, root record, 21,000 intrinsic gas), cold storage, SCATTERED low-leaf indexes, the repo's foundry.toml
-    /// (optimizer runs 200), on trees of 1k..100k leaves (depth 10..17), chunks of 1..9 addresses (test/GasBench.t.sol).
-    /// Per depth d, perAddress(d) is the slope of gas over the chunk size and fixed(d) is the gas of a 1-address call
-    /// (the fixed overhead; it includes one address, which makes the result conservative). Fit over depths 10..17:
-    ///   perAddress(d) = 284,338 + 38,243 * d     fixed(d) = 261,823 + 57,840 * d
-    /// ESTIMATE, extrapolated to depth 30 (about 1B leaves, the project's largest sizing target):
-    ///   perAddress(30) = 1,431,628 gas, fixed(30) = 1,997,023 gas
-    /// MAX_ADDRESSES_PER_REQUEST = floor((15,099,494 - 1,997,023) / 1,431,628) = floor(9.15) = 9
-    ///
-    /// WARNING: recompute this if the tree implementation, the hash function or the work done per address in
-    /// `add` changes. A SNARK-batched design (one proof for many inserts) would raise it by a large factor.
-    /// Creating a request costs calldata and logs (about 5k gas per address), far below this bound.
     uint256 public constant MAX_ADDRESSES_PER_REQUEST = 9;
 
     IArbitratorV2 public immutable arbitrator;
     IEvidenceModule public immutable evidenceModule;
 
     bytes public arbitratorExtraData; // abi.encode(courtID, minJurors, disputeKitID)
-    uint256 public addTemplateId; // Kleros dispute template shown to jurors for add requests
-    uint256 public removeTemplateId; // ... and for remove requests
+    uint256 public addTemplateId;
+    uint256 public removeTemplateId;
 
-    uint256 public requestCount; // last issued request id; ids start at 1
+    uint256 public requestCount; // ids start at 1
+    uint64 public approvedCount;
+    uint64 public nextToExecute = 1; // `approvalSeq` of request that must be executed next.
+
     mapping(uint256 => Request) public requests;
     mapping(uint256 => uint256) public disputeToRequestId;
 
-    /// @notice Number of requests that received an accepting ruling. The k-th one gets `approvalSeq` k.
-    uint64 public approvedCount;
-    /// @notice `approvalSeq` of the request that must be executed next. A request can only be executed when its
-    /// sequence number equals this one, and it advances when that request completes. Starts at 1.
-    uint64 public nextToExecute = 1;
-
+    /// @notice Initializes KlerosDispute contract
+    /// @param _arbitrator The arbitrator contract (KlerosCore) used for disputes
+    /// @param _evidenceModule The evidence module contract used for disputes
+    /// @param _arbitratorExtraData Extra data for the arbitrator
+    /// @param _addTemplateId The template ID used for add requests
+    /// @param _removeTemplateId The template ID used for remove requests
     constructor(
         IArbitratorV2 _arbitrator,
         IEvidenceModule _evidenceModule,
@@ -77,12 +50,10 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         removeTemplateId = _removeTemplateId;
     }
 
-    /// @dev Whether `addr` is currently blacklisted. Implemented by the blacklist side of Council.
-    function _isListed(address addr) internal view virtual returns (bool);
-
-    // ---------------------------------------------------------------- Views
-
     /// @notice Arbitrator callback. Must not revert on valid rulings or it would brick `executeRuling`.
+    /// @dev Only callable by arbitrator (Kleros V2)
+    /// @param _disputeID The ID of the dispute being ruled on
+    /// @param _ruling The ruling given by the arbitrator
     function rule(uint256 _disputeID, uint256 _ruling) external override {
         require(msg.sender == address(arbitrator), "Only arbitrator");
         require(_ruling <= NUMBER_OF_CHOICES, "Ruling out of bounds");
@@ -92,55 +63,73 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
 
         if (_ruling == RULING_ACCEPT) {
             request.status = RequestStatus.Approved;
-            request.approvalSeq = ++approvedCount;
+            approvedCount = approvedCount + 1;
+            request.approvalSeq = approvedCount;
         } else {
             request.status = RequestStatus.Rejected; // never enters the execution queue
         }
+
         emit Ruling(arbitrator, _disputeID, _ruling);
     }
 
-    // ------------------------------------------------------------- Internal
-
-    function _openRequest(address[] calldata addrs, RequestType requestType, string calldata evidenceURI) internal {
+    /// @notice Opens a new add or removal request
+    /// @dev Internally each new request is linked to a dispute. IDs might not match
+    /// @param addresses The list of addresses involved in the request
+    /// @param requestType The type of request (Add or Remove)
+    /// @param evidenceURI The URI pointing to the evidence supporting the request
+    function _openRequest(address[] calldata addresses, RequestType requestType, string calldata evidenceURI) internal {
         _requireSafeURI(evidenceURI);
-        bytes32 addressesHash = _validateAndHash(addrs, requestType);
+        uint256 numberOfAddresses = addresses.length;
+        bytes32 hashChain = _validateAndHash(addresses);
 
-        uint256 requestId = _storeRequest(requestType, addrs.length, addressesHash);
+        uint256 requestId = _storeRequest(requestType, numberOfAddresses, hashChain);
         uint256 disputeID = _createDispute(requestId);
 
-        evidenceModule.submitEvidence(disputeID, _evidenceJson(addrs.length, addressesHash, requestType, evidenceURI));
+        evidenceModule.submitEvidence(disputeID, _evidenceJson(numberOfAddresses, hashChain, requestType, evidenceURI));
 
-        uint256 templateId = requestType == RequestType.Add ? addTemplateId : removeTemplateId;
-        emit DisputeRequest(arbitrator, disputeID, templateId);
-        emit RequestCreated(requestId, requestType, disputeID, msg.sender, evidenceURI, addrs.length, addressesHash);
-        _emitAddressRequested(requestId, addrs, requestType);
+        emit RequestCreated(requestId, requestType, disputeID, msg.sender, evidenceURI, numberOfAddresses, hashChain);
+        _emitAddressRequestedEvent(requestId, addresses, requestType);
     }
 
-    function _storeRequest(RequestType requestType, uint256 count, bytes32 addressesHash)
+    /// @notice Store the new request data in the contract's state
+    /// @dev requestCount starts at 1. Mapping prevents storage waste. 0 means non-existent
+    /// @param requestType The type of request (Add or Remove)
+    /// @param count The number of addresses involved in the request
+    /// @param hashChain The hash of the addresses list
+    /// @return requestId The ID of the stored request
+    function _storeRequest(RequestType requestType, uint256 count, bytes32 hashChain)
         private
         returns (uint256 requestId)
     {
         requestId = ++requestCount;
         Request storage request = requests[requestId];
+
         request.requestType = requestType;
         request.status = RequestStatus.Pending;
         request.requester = msg.sender;
         request.count = uint32(count);
-        request.addressesHash = addressesHash;
-        request.remainingHash = addressesHash;
+        request.addressesHash = hashChain;
+        request.remainingHash = hashChain;
     }
 
+    /// @notice Create a new dispute linked to a specific request
+    /// Arbitrator keeps all of msg.value; surplus buys extra jurors.
+    /// @dev Dispute id and request id might not match. That is why we keep both mappings.
+    /// @param requestId The ID of the request for which to create a dispute
+    /// @return disputeID The ID of the newly created dispute
     function _createDispute(uint256 requestId) private returns (uint256 disputeID) {
-        // The arbitrator keeps all of msg.value; anything above the cost buys extra jurors.
         disputeID = arbitrator.createDispute{value: msg.value}(NUMBER_OF_CHOICES, arbitratorExtraData);
+
         requests[requestId].disputeID = disputeID;
         disputeToRequestId[disputeID] = requestId;
     }
 
-    /// @dev Checks the next chunk against the stored commitment and advances the cursor. Marks the request
-    /// Executed after the last chunk and hands the turn to the next approved request. Reverts unless the request
-    /// is Approved, of type `requestType` and first in the execution queue.
-    /// @param remainingHash Hash of the addresses that follow `chunk` in the original list
+    /// @notice Update request data to notify a chunk of the request was processed.
+    /// Marks the request as executed after the last chunk and hands the turn to the next approved.
+    /// @param requestId The ID of the request to advance
+    /// @param requestType The type of the request being advanced
+    /// @param chunk The current chunk of addresses being processed
+    /// @param remainingHash Hash of the addresses that follow the processed chunk
     function _advanceRequest(
         uint256 requestId,
         RequestType requestType,
@@ -162,57 +151,83 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         if (request.cursor == request.count) {
             request.status = RequestStatus.Executed;
             nextToExecute++;
+
             emit RequestConsumed(requestId, requestType);
         }
     }
 
-    /// @dev One pass, from the last address to the first: strict ascending order (which also means unique), non-zero,
-    /// state compatible with the request type, and the hash chain.
-    function _validateAndHash(address[] calldata addrs, RequestType requestType) private view returns (bytes32 acc) {
-        uint256 n = addrs.length;
-        require(n > 0, "Empty request");
-        require(n <= MAX_ADDRESSES_PER_REQUEST, "Too many addresses");
-        require(addrs[0] != address(0), "Zero address");
+    /// @notice Check list from last to first ensuring strict ascending order
+    /// The check includes unique items and non-zero address at 0 index that covers all others.
+    /// @param addresses The list of addresses to check
+    /// @return The hash chain of the addresses
+    function _validateAndHash(address[] calldata addresses) private pure returns (bytes32) {
+        uint256 numberOfAddresses = addresses.length;
+        require(numberOfAddresses > 0, "Empty request");
+        require(numberOfAddresses <= MAX_ADDRESSES_PER_REQUEST, "Too many addresses");
+        require(addresses[0] != address(0), "Zero address at start of the list");
 
-        bool wantListed = requestType == RequestType.Remove;
-        for (uint256 i = n; i > 0; i--) {
-            address addr = addrs[i - 1];
-            require(i == 1 || addrs[i - 2] < addr, "Addresses not strictly ascending");
-            require(_isListed(addr) == wantListed, wantListed ? "Not blacklisted" : "Already blacklisted");
-            acc = keccak256(abi.encode(addr, acc));
+        bytes32 accumulator;
+
+        for (uint256 i = numberOfAddresses; i > 0; i--) {
+            address addr = addresses[i - 1];
+            require(i == 1 || addresses[i - 2] < addr, "Addresses not strictly ascending");
+
+            accumulator = keccak256(abi.encode(addr, accumulator));
         }
+
+        return accumulator;
     }
 
-    function _foldChunk(address[] calldata chunk, bytes32 acc) private pure returns (bytes32) {
+    /// @notice Fold a chunk of addresses into a hash chain
+    /// @param chunk The chunk of addresses to fold into the hash chain
+    /// @param accumulator The current hash chain accumulator
+    /// @return The updated hash chain after folding in the chunk
+    function _foldChunk(address[] calldata chunk, bytes32 accumulator) private pure returns (bytes32) {
         for (uint256 i = chunk.length; i > 0; i--) {
-            acc = keccak256(abi.encode(chunk[i - 1], acc));
+            accumulator = keccak256(abi.encode(chunk[i - 1], accumulator));
         }
-        return acc;
+
+        return accumulator;
     }
 
-    function _emitAddressRequested(uint256 requestId, address[] calldata addrs, RequestType requestType) private {
-        for (uint256 i = 0; i < addrs.length; i++) {
-            emit AddressRequested(requestId, addrs[i], requestType);
+    /// @notice Emit `AddressRequested` events for each address in the chunk
+    /// @param requestId The ID of the request for which addresses are requested
+    /// @param addresses The list of addresses being requested
+    /// @param requestType The type of the request being processed
+    function _emitAddressRequestedEvent(uint256 requestId, address[] calldata addresses, RequestType requestType)
+        private
+    {
+        for (uint256 i = 0; i < addresses.length; i++) {
+            emit AddressRequested(requestId, addresses[i], requestType);
         }
     }
 
+    /// @notice Check URI format is coherent and safe
     /// @dev The URI is embedded in a JSON string, so reject quotes, backslashes and control bytes.
+    /// @param uri The URI string to validate for safety and coherence
     function _requireSafeURI(string calldata uri) private pure {
         bytes calldata b = bytes(uri);
         require(b.length > 0, "Empty evidence");
+
         for (uint256 i = 0; i < b.length; i++) {
             require(b[i] >= 0x20 && b[i] != 0x22 && b[i] != 0x5c, "Invalid evidence URI");
         }
     }
 
-    /// @dev Kleros evidence format: {name, description, fileURI}. The address list itself lives in the IPFS file
-    /// and in the `AddressRequested` events; the description only carries its count and hash.
-    function _evidenceJson(uint256 count, bytes32 addressesHash, RequestType requestType, string calldata uri)
+    /// @notice Construct the JSON string for Kleros evidence format
+    /// @dev The addresses list lives in the IPFS file and the `AddressRequested` events.
+    /// @dev JSON format: {"name", "description", "fileURI"}
+    /// @param count The number of addresses involved in the request
+    /// @param hashChain The hash chain of the addresses involved in the request
+    /// @param requestType The type of the request being processed
+    /// @param uri The URI pointing to the IPFS file containing the evidence
+    function _evidenceJson(uint256 count, bytes32 hashChain, RequestType requestType, string calldata uri)
         private
         view
         returns (string memory)
     {
         string memory action = requestType == RequestType.Add ? "add" : "remove";
+
         return string.concat(
             '{"name":"Request to ',
             action,
@@ -223,7 +238,7 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
             " ",
             Strings.toString(count),
             " address(es). List hash ",
-            Strings.toHexString(uint256(addressesHash), 32),
+            Strings.toHexString(uint256(hashChain), 32),
             '","fileURI":"',
             uri,
             '"}'

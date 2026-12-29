@@ -59,6 +59,8 @@ Removal works the same way as addition, with the roles reversed. The owner of a 
 
 Approved requests needs to be executed in sequential order. Each request carries a list of addresses to be added or removed. In order to optimize for gas cost, we can execute a request in chunks. The addresses' list is stored in the evidence files and only a hash chain is stored on-chain to ensure the request list integrity.
 
+Executing a chunk starting at `cursor` needs the hash of the list after the chunk. Folding the chunk over that hash must reproduce the stored `remainingHash`, so EVERY chunk is verified before it is applied (we use a reverse hash chain because a forward chain could only be checked at the very end, after wrong addresses were already blacklisted).
+
 Assume request #7 was approved for this exact sorted list `[A, B, C, D]` with hash chain:
 ```javascript
 h4 = 0x00...

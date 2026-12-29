@@ -8,6 +8,8 @@ import {IBlacklist} from "./IBlacklist.sol";
 abstract contract PublicBlacklist is IBlacklist {
     mapping(address => bool) public override isBlacklisted;
 
+    /// @notice Adds an address to the blacklist.
+    /// @param addr The address to be added.
     function _add(address addr) internal {
         require(addr != address(0), "Cannot blacklist zero address");
         require(!isBlacklisted[addr], "Already blacklisted");
@@ -17,6 +19,8 @@ abstract contract PublicBlacklist is IBlacklist {
         emit AddressBlacklisted(addr);
     }
 
+    /// @notice Removes an address from the blacklist.
+    /// @param addr The address to be removed.
     function _remove(address addr) internal {
         require(isBlacklisted[addr], "Not blacklisted");
 

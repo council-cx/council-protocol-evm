@@ -55,8 +55,6 @@ contract DisputesTest is CouncilFixture {
 
         vm.expectEmit(true, true, false, false, address(evidenceModule));
         emit Evidence(disputeID, address(council), "");
-        vm.expectEmit(true, true, false, true, address(council));
-        emit IArbitrableV2.DisputeRequest(arbitrator, disputeID, REMOVE_TEMPLATE);
         vm.expectEmit(true, true, true, true, address(council));
         emit IDisputes.RequestCreated(2, IDisputes.RequestType.Remove, disputeID, requester, EVIDENCE, 2, listHash);
         vm.expectEmit(true, true, false, true, address(council));
@@ -174,24 +172,6 @@ contract DisputesTest is CouncilFixture {
         vm.prank(requester);
         vm.expectRevert("Addresses not strictly ascending");
         council.addRequest{value: cost}(list, EVIDENCE);
-    }
-
-    function test_CannotRequestAddIfAnyAddressIsListed() public {
-        _blacklist(addr2);
-
-        address[] memory list = _two(addr1, addr2);
-        vm.prank(requester);
-        vm.expectRevert("Already blacklisted");
-        council.addRequest{value: cost}(list, EVIDENCE);
-    }
-
-    function test_CannotRequestRemoveIfAnyAddressIsNotListed() public {
-        _blacklist(addr1);
-
-        address[] memory list = _two(addr1, addr2);
-        vm.prank(requester);
-        vm.expectRevert("Not blacklisted");
-        council.removeRequest{value: cost}(list, EVIDENCE);
     }
 
     function test_CannotRequestWithEmptyEvidence() public {

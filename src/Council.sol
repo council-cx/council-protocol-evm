@@ -13,18 +13,18 @@ import {IEvidenceModule} from "./disputes/IEvidenceModule.sol";
 /// @dev The addition and removal requests need to be approved through a Kleros dispute.
 contract Council is PublicBlacklist, PrivateBlacklist, KlerosDisputes {
     /// @notice Initializes the Council contract
-    /// @param arbitrator_ The arbitrator contract (KlerosCore) used for disputes
-    /// @param evidenceModule_ The evidence module contract used for disputes
+    /// @param _arbitrator The arbitrator contract (KlerosCore) used for disputes
+    /// @param _evidenceModule The evidence module contract used for disputes
     /// @param extraData Extra data for the arbitrator, encoded as `abi.encode(courtID, minJurors, disputeKitID)`
-    /// @param addTemplateId_ The template ID used for add requests
-    /// @param removeTemplateId_ The template ID used for remove requests
+    /// @param _addTemplateId The template ID used for add requests
+    /// @param _removeTemplateId The template ID used for remove requests
     constructor(
-        IArbitratorV2 arbitrator_,
-        IEvidenceModule evidenceModule_,
+        IArbitratorV2 _arbitrator,
+        IEvidenceModule _evidenceModule,
         bytes memory extraData,
-        uint256 addTemplateId_,
-        uint256 removeTemplateId_
-    ) KlerosDisputes(arbitrator_, evidenceModule_, extraData, addTemplateId_, removeTemplateId_) {}
+        uint256 _addTemplateId,
+        uint256 _removeTemplateId
+    ) KlerosDisputes(_arbitrator, _evidenceModule, extraData, _addTemplateId, _removeTemplateId) {}
 
     /// @notice Add the next chunk of addresses to the blacklist after the addition request has been approved.
     /// Anyone can call this function, the request has to be approved and be the next one to execute.
@@ -72,38 +72,57 @@ contract Council is PublicBlacklist, PrivateBlacklist, KlerosDisputes {
         PrivateBlacklist._recordRoot();
     }
 
-    /// @notice Open ONE dispute asking to blacklist every address of `addrs`. Jurors rule on the whole set:
-    /// one wrong address means the whole request must be rejected. msg.value pays the arbitration fee.
-    /// @param addrs Non-empty, at most MAX_ADDRESSES_PER_REQUEST, strictly ascending, none blacklisted yet
+    /// @notice Open ONE dispute asking to blacklist every address in the list.
+    /// Jurors rule on the whole set: one wrong address means the whole request must be rejected.
+    /// msg.value pays the arbitration fee.
+    /// @param addresses Non-empty, at most MAX_ADDRESSES_PER_REQUEST, strictly ascending
     /// @param evidenceURI IPFS path to the evidence, e.g. "/ipfs/Qm..."
-    function addRequest(address[] calldata addrs, string calldata evidenceURI) external payable {
-        KlerosDisputes._openRequest(addrs, RequestType.Add, evidenceURI);
+    function addRequest(address[] calldata addresses, string calldata evidenceURI) external payable {
+        KlerosDisputes._openRequest(addresses, RequestType.Add, evidenceURI);
     }
 
-    /// @notice Open ONE dispute asking to remove every address of `addrs` from the blacklist. Same rules as
-    /// `addRequest`, except every address must currently be blacklisted.
-    function removeRequest(address[] calldata addrs, string calldata evidenceURI) external payable {
-        KlerosDisputes._openRequest(addrs, RequestType.Remove, evidenceURI);
+    /// @notice Open ONE dispute asking to remove every address in the list from the blacklist.
+    /// Jurors rule on the whole set: one wrong address means the whole request must be rejected.
+    /// msg.value pays the arbitration fee.
+    /// @param addresses Non-empty, at most MAX_ADDRESSES_PER_REQUEST, strictly ascending
+    /// @param evidenceURI IPFS path to the evidence, e.g. "/ipfs/Qm..."
+    function removeRequest(address[] calldata addresses, string calldata evidenceURI) external payable {
+        KlerosDisputes._openRequest(addresses, RequestType.Remove, evidenceURI);
     }
 
-    function _isListed(address addr) internal view override returns (bool) {
+    /// @notice Checks if an address is currently blacklisted
+    /// @param addr The address to check
+    /// @return True if the address is blacklisted, false otherwise
+    function _isListed(address addr) internal view returns (bool) {
         return isBlacklisted[addr];
     }
 
+    /// @notice Adds a single address to the blacklist
+    /// @dev Updates both the public and private blacklists
+    /// @param requestId The ID of the request triggering this addition
+    /// @param addr The address to add to the blacklist
+    /// @param lowLeafIndex The index of the leaf in the private Merkle tree
     function _addOne(uint256 requestId, address addr, uint256 lowLeafIndex) private {
         if (isBlacklisted[addr]) {
             emit AddressSkipped(requestId, addr);
             return;
         }
+
         PublicBlacklist._add(addr);
-        PrivateBlacklist._add(addr, lowLeafIndex); // lowLeafIndex is private-tree only
+        PrivateBlacklist._add(addr, lowLeafIndex);
     }
 
+    /// @notice Removes a single address from the blacklist
+    /// @dev Updates both the public and private blacklists
+    /// @param requestId The ID of the request triggering this removal
+    /// @param addr The address to remove from the blacklist
+    /// @param predecessorIndex The index of the predecessor in the private Merkle tree
     function _removeOne(uint256 requestId, address addr, uint256 predecessorIndex) private {
         if (!isBlacklisted[addr]) {
             emit AddressSkipped(requestId, addr);
             return;
         }
+
         PublicBlacklist._remove(addr);
         PrivateBlacklist._remove(addr, predecessorIndex); // predecessorIndex is private-tree only
     }
