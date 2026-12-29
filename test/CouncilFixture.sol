@@ -166,15 +166,6 @@ abstract contract CouncilFixture is Test {
         _approve(requestId);
     }
 
-    function _status(uint256 requestId) internal view returns (IDisputes.RequestStatus status) {
-        (status,,,,,,,) = council.requests(requestId);
-    }
-
-    function _cursor(uint256 requestId) internal view returns (uint256 cursor) {
-        (,,,, uint32 c,,,) = council.requests(requestId);
-        return c;
-    }
-
     // --------------------------------------------------------- Execution
 
     function _executeAdd(uint256 requestId, address[] memory list) internal {

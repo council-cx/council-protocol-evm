@@ -8,13 +8,6 @@ import {CouncilFixture} from "./CouncilFixture.sol";
 /// @title PublicBlacklistTest
 /// @notice Tests focused on public blacklist state and execution gating.
 contract PublicBlacklistTest is CouncilFixture {
-    function test_AddressBlacklistingAndRetrieval() public {
-        _blacklist(addr1);
-
-        assertTrue(council.isBlacklisted(addr1));
-        assertFalse(council.isBlacklisted(addr2));
-    }
-
     function test_AnyoneCanExecuteAfterApproval() public {
         address[] memory list = _two(addr1, addr2);
         uint256 requestId = _approveAdd(list);
@@ -25,6 +18,7 @@ contract PublicBlacklistTest is CouncilFixture {
 
         assertTrue(council.isBlacklisted(addr1));
         assertTrue(council.isBlacklisted(addr2));
+        assertFalse(council.isBlacklisted(addr3));
     }
 
     function test_AddEmitsBlacklistAndConsumedEvents() public {
@@ -32,12 +26,14 @@ contract PublicBlacklistTest is CouncilFixture {
 
         vm.expectEmit(true, true, false, false, address(council));
         emit IDisputes.RequestConsumed(requestId);
+
         vm.expectEmit(true, false, false, false, address(council));
         emit IBlacklist.AddressBlacklisted(addr1);
+
         _executeAdd(requestId, _one(addr1));
     }
 
-    function test_RemoveClearsMapping() public {
+    function test_RemoveClearsBlacklist() public {
         _blacklist(addr1);
         _unblacklist(addr1);
 
@@ -111,14 +107,16 @@ contract PublicBlacklistTest is CouncilFixture {
         assertFalse(council.isBlacklisted(addr1));
     }
 
-    function test_CannotExecuteExecutedRequestAgain() public {
+    function test_CannotReExecuteRequest() public {
         address[] memory list = _one(addr1);
         uint256 requestId = _blacklist(addr1);
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert("No positive ruling");
         council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
     }
 
     function test_ExecutedRequestRecordIsKept() public {
@@ -127,20 +125,11 @@ contract PublicBlacklistTest is CouncilFixture {
 
         (,, uint64 approvalSeq, uint32 count, uint32 cursor,, bytes32 actionsHash, bytes32 remainingHash) =
             council.requests(requestId);
+
         assertEq(approvalSeq, 1);
         assertEq(count, 2);
         assertEq(cursor, 2);
         assertEq(actionsHash, _hashFromAdd(list, 0));
         assertEq(remainingHash, bytes32(0));
-    }
-
-    function test_AddApprovalCannotBeUsedToRemove() public {
-        _blacklist(addr1);
-        address[] memory list = _one(addr2);
-        uint256 requestId = _approveAdd(list);
-        uint256[] memory hints = new uint256[](1);
-
-        vm.expectRevert("Chunk mismatch");
-        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0));
     }
 }

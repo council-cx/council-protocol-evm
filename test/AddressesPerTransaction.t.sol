@@ -76,10 +76,13 @@ contract AddressesPerTransactionTest is FilledTreeFixture {
         emit log_named_uint("tx gas of a full-size add on 1000 leaves", gasUsed);
         emit log_named_uint("margin below the EIP-7825 cap", TX_GAS_CAP - gasUsed);
         assertLt(gasUsed, TX_GAS_CAP);
-        // one step: the whole request is executed and the queue moves on
+
         uint256 requestId = _approveAdd(list);
         council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
-        assertEq(uint256(_status(requestId)), 4); // Executed
+
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
+
         for (uint256 i = 0; i < list.length; i++) {
             assertTrue(council.isBlacklisted(list[i]));
         }

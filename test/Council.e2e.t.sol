@@ -24,7 +24,9 @@ contract CouncilE2ETest is CouncilFixture {
 
         assertFalse(council.isBlacklisted(addr1));
         assertTrue(council.isBlacklisted(addr2));
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
     }
 
     function test_E2E_AddThenRemoveLifecycle() public {
@@ -41,7 +43,9 @@ contract CouncilE2ETest is CouncilFixture {
         assertTrue(council.isBlacklisted(addr1));
         assertTrue(council.isBlacklisted(addr2));
         assertEq(council.getBlacklistSize(), 2);
-        assertEq(uint256(_status(addId)), uint256(IDisputes.RequestStatus.Executed));
+
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(addId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
 
         uint256 removeId = _approveRemove(list);
         executor = stranger;
@@ -49,8 +53,11 @@ contract CouncilE2ETest is CouncilFixture {
         executor = address(0);
         assertFalse(council.isBlacklisted(addr1));
         assertFalse(council.isBlacklisted(addr2));
-        assertEq(uint256(_status(removeId)), uint256(IDisputes.RequestStatus.Executed));
-        assertEq(uint256(_status(addId)), uint256(IDisputes.RequestStatus.Executed)); // old record untouched
+
+        (IDisputes.RequestStatus removeStatus,,,,,,,) = council.requests(removeId);
+        (IDisputes.RequestStatus addStatus,,,,,,,) = council.requests(addId);
+        assertEq(uint256(removeStatus), uint256(IDisputes.RequestStatus.Executed));
+        assertEq(uint256(addStatus), uint256(IDisputes.RequestStatus.Executed)); // old record untouched
     }
 
     function test_E2E_ChunkedExecutionAcrossTransactionsAndCallers() public {
@@ -59,17 +66,23 @@ contract CouncilE2ETest is CouncilFixture {
 
         executor = stranger;
         _executeAddChunk(requestId, list, 0, 3);
-        assertEq(_cursor(requestId), 3);
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Approved));
+
+        (IDisputes.RequestStatus statusInChunk1,,,, uint32 cursor,,,) = council.requests(requestId);
+
+        assertEq(cursor, 3);
+        assertEq(uint256(statusInChunk1), uint256(IDisputes.RequestStatus.Approved));
 
         executor = requester;
         _executeAddChunk(requestId, list, 3, 4);
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Approved));
+        (IDisputes.RequestStatus statusInChunk2,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(statusInChunk2), uint256(IDisputes.RequestStatus.Approved));
 
         executor = addr1;
         _executeAddChunk(requestId, list, 4, 7);
 
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus statusInChunk3,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(statusInChunk3), uint256(IDisputes.RequestStatus.Executed));
+
         assertEq(council.getBlacklistSize(), 7);
         for (uint256 i = 0; i < list.length; i++) {
             assertTrue(council.isBlacklisted(list[i]));
@@ -83,8 +96,11 @@ contract CouncilE2ETest is CouncilFixture {
 
         uint256 second = _blacklistAll(list);
 
-        assertEq(uint256(_status(first)), uint256(IDisputes.RequestStatus.Rejected));
-        assertEq(uint256(_status(second)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus statusOfRejected,,,,,,,) = council.requests(first);
+        assertEq(uint256(statusOfRejected), uint256(IDisputes.RequestStatus.Rejected));
+
+        (IDisputes.RequestStatus statusOfExecuted,,,,,,,) = council.requests(second);
+        assertEq(uint256(statusOfExecuted), uint256(IDisputes.RequestStatus.Executed));
         assertTrue(council.isBlacklisted(addr1));
         assertTrue(council.isBlacklisted(addr2));
     }
@@ -98,7 +114,9 @@ contract CouncilE2ETest is CouncilFixture {
 
         assertTrue(council.isBlacklisted(addr1));
         assertTrue(council.isBlacklisted(addr2));
-        assertEq(uint256(_status(removeId)), uint256(IDisputes.RequestStatus.Rejected));
+
+        (IDisputes.RequestStatus statusOfRejectedRemove,,,,,,,) = council.requests(removeId);
+        assertEq(uint256(statusOfRejectedRemove), uint256(IDisputes.RequestStatus.Rejected));
     }
 
     function test_E2E_ConcurrentDisputesResolveIndependently() public {
@@ -129,7 +147,9 @@ contract CouncilE2ETest is CouncilFixture {
         _executeAddChunk(idB, b, 0, 2); // 300 and 400 are skipped
         _executeAddChunk(idB, b, 2, 4);
 
-        assertEq(uint256(_status(idB)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus statusOfB,,,,,,,) = council.requests(idB);
+        assertEq(uint256(statusOfB), uint256(IDisputes.RequestStatus.Executed));
+
         assertEq(council.getBlacklistSize(), 6);
         assertTrue(council.isBlacklisted(address(0x600)));
     }
@@ -166,7 +186,9 @@ contract CouncilE2ETest is CouncilFixture {
 
         console.log("gas first 4-address chunk (incl. test mirror):", firstChunk);
         console.log("gas second 5-address chunk (incl. test mirror):", secondChunk);
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
     }
 
     // ----------------------------------------------------------------- Fuzz
@@ -183,11 +205,15 @@ contract CouncilE2ETest is CouncilFixture {
             executor = address(uint160(0x5000 + step)); // a different caller each time
             _executeAddChunk(requestId, list, from, from + size);
             from += size;
-            assertEq(_cursor(requestId), from);
+
+            (,,,, uint32 cursor,,,) = council.requests(requestId);
+            assertEq(cursor, from);
         }
 
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
         assertEq(council.getBlacklistSize(), list.length);
+
         for (uint256 i = 0; i < list.length; i++) {
             assertTrue(council.isBlacklisted(list[i]));
         }
@@ -203,8 +229,10 @@ contract CouncilE2ETest is CouncilFixture {
         if (half > 0) _executeRemoveChunk(removeId, list, 0, half);
         _executeRemoveChunk(removeId, list, half, list.length);
 
-        assertEq(uint256(_status(removeId)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(removeId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
         assertEq(council.getBlacklistSize(), 0);
+
         for (uint256 i = 0; i < list.length; i++) {
             assertFalse(council.isBlacklisted(list[i]));
         }
@@ -222,8 +250,10 @@ contract CouncilE2ETest is CouncilFixture {
         _executeAdd(idA, a);
         _executeAdd(idB, b);
 
-        assertEq(uint256(_status(idB)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus statusB,,,,,,,) = council.requests(idB);
+        assertEq(uint256(statusB), uint256(IDisputes.RequestStatus.Executed));
         assertEq(council.getBlacklistSize(), _popcount(uint256(maskA) | uint256(maskB)));
+
         for (uint256 i = 0; i < b.length; i++) {
             assertTrue(council.isBlacklisted(b[i]));
         }

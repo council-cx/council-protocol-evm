@@ -122,7 +122,8 @@ contract ExecutionOrderTest is CouncilFixture {
 
         _executeAdd(approved, _one(addr2));
 
-        assertEq(uint256(_status(approved)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(approved);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
         assertEq(council.nextToExecute(), 2);
     }
 
@@ -282,9 +283,14 @@ contract ExecutionOrderTest is CouncilFixture {
         vm.recordLogs();
         _tryAddOutOfOrder(idB);
         assertEq(vm.getRecordedLogs().length, 0);
-        assertEq(_cursor(idB), 0);
+
+        (,,,, uint32 cursorB,,,) = council.requests(idB);
+        assertEq(cursorB, 0);
+
         assertEq(council.nextToExecute(), 1);
-        assertEq(uint256(_status(idA)), uint256(IDisputes.RequestStatus.Approved));
+
+        (IDisputes.RequestStatus statusA,,,,,,,) = council.requests(idA);
+        assertEq(uint256(statusA), uint256(IDisputes.RequestStatus.Approved));
     }
 
     // ------------------------------------------------------------------ Fuzz
@@ -313,7 +319,9 @@ contract ExecutionOrderTest is CouncilFixture {
             uint256 id = ids[order[pos]];
             if (pos + 1 < n) _tryAddOutOfOrder(ids[order[n - 1]]); // anyone behind the head must wait
             _executeInRandomChunks(id, lists[order[pos]], uint256(keccak256(abi.encode(seed, pos))));
-            assertEq(uint256(_status(id)), uint256(IDisputes.RequestStatus.Executed));
+
+            (IDisputes.RequestStatus status,,,,,,,) = council.requests(id);
+            assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
             assertEq(council.nextToExecute(), pos + 2);
         }
         Vm.Log[] memory logs = vm.getRecordedLogs();

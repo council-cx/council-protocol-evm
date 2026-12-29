@@ -44,6 +44,16 @@ contract PrivateBlacklistTest is CouncilFixture {
         council.executeRequest(requestId, new IDisputes.Action[](0), whole);
     }
 
+    function test_CannotExecuteChunkWithWrongActionType() public {
+        _blacklist(addr1);
+        address[] memory list = _one(addr2);
+        uint256 requestId = _approveAdd(list);
+        uint256[] memory hints = new uint256[](1);
+
+        vm.expectRevert("Chunk mismatch");
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0));
+    }
+
     function test_CannotExecuteChunkThatDoesNotMatchRequestCommitment() public {
         address[] memory list = _two(addr1, addr2);
         uint256 requestId = _approveAdd(list);
@@ -122,7 +132,9 @@ contract PrivateBlacklistTest is CouncilFixture {
         address[] memory list = _range(0x100, 0x100, 4);
         uint256 requestId = _approveAdd(list);
         _executeAddChunk(requestId, list, 0, 2);
-        assertEq(_cursor(requestId), 2);
+
+        (,,,, uint32 cursor,,,) = council.requests(requestId);
+        assertEq(cursor, 2);
 
         // re-posting the first chunk, or skipping ahead, does not match the stored remaining hash
         address[] memory replay = _slice(list, 0, 2);
@@ -143,8 +155,11 @@ contract PrivateBlacklistTest is CouncilFixture {
         uint256 requestId = _approveAdd(list);
         _executeAddChunk(requestId, list, 0, 3);
 
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Approved));
-        assertEq(_cursor(requestId), 3);
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Approved));
+
+        (,,,, uint32 cursor,,,) = council.requests(requestId);
+        assertEq(cursor, 3);
         assertTrue(council.isBlacklisted(address(0x300)));
         assertFalse(council.isBlacklisted(address(0x400)));
     }
@@ -158,7 +173,9 @@ contract PrivateBlacklistTest is CouncilFixture {
         vm.expectRevert();
         council.executeRequest(requestId, _items(list, badHints, IDisputes.ActionType.Add), bytes32(0));
 
-        assertEq(_cursor(requestId), 0);
+        (,,,, uint32 cursor,,,) = council.requests(requestId);
+        assertEq(cursor, 0);
+
         _executeAdd(requestId, list);
         assertTrue(council.isBlacklisted(addr2));
     }
@@ -174,7 +191,8 @@ contract PrivateBlacklistTest is CouncilFixture {
         emit IDisputes.AddressSkipped(secondId, addr2);
         _executeAdd(secondId, second);
 
-        assertEq(uint256(_status(secondId)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(secondId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
         assertTrue(council.isBlacklisted(addr3));
         assertEq(council.getBlacklistSize(), 3);
     }
@@ -190,7 +208,8 @@ contract PrivateBlacklistTest is CouncilFixture {
         emit IDisputes.AddressSkipped(secondId, addr2);
         _executeRemove(secondId, _one(addr2));
 
-        assertEq(uint256(_status(secondId)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(secondId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
         assertEq(council.getBlacklistSize(), 0);
     }
 
@@ -203,7 +222,8 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         _executeAdd(secondId, list);
 
-        assertEq(uint256(_status(secondId)), uint256(IDisputes.RequestStatus.Executed));
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(secondId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
         assertEq(council.getRoot(), rootBefore);
     }
 

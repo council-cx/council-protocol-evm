@@ -98,8 +98,11 @@ contract DisputesTest is CouncilFixture {
         uint256 first = _requestAdd(_two(addr1, addr2));
         uint256 second = _requestAdd(_two(addr2, addr3));
 
-        assertEq(uint256(_status(first)), uint256(IDisputes.RequestStatus.Pending));
-        assertEq(uint256(_status(second)), uint256(IDisputes.RequestStatus.Pending));
+        (IDisputes.RequestStatus statusFirst,,,,,,,) = council.requests(first);
+        (IDisputes.RequestStatus statusSecond,,,,,,,) = council.requests(second);
+
+        assertEq(uint256(statusFirst), uint256(IDisputes.RequestStatus.Pending));
+        assertEq(uint256(statusSecond), uint256(IDisputes.RequestStatus.Pending));
     }
 
     function test_MaxSizeRequestIsAccepted() public {
@@ -217,7 +220,8 @@ contract DisputesTest is CouncilFixture {
         uint256 requestId = _requestAdd(_two(addr1, addr2));
         _rule(requestId, ACCEPT);
 
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Approved));
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Approved));
     }
 
     function test_RejectedRequestIsKeptAsRecordAndNothingChanges() public {
@@ -241,7 +245,8 @@ contract DisputesTest is CouncilFixture {
         uint256 requestId = _requestAdd(_one(addr1));
         _rule(requestId, REFUSE);
 
-        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Rejected));
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(status), uint256(IDisputes.RequestStatus.Rejected));
     }
 
     function test_RejectedAddressesCanBeRequestedAgainAsNewId() public {
@@ -251,9 +256,12 @@ contract DisputesTest is CouncilFixture {
 
         uint256 second = _requestAdd(list);
 
+        (IDisputes.RequestStatus statusFirst,,,,,,,) = council.requests(first);
+        (IDisputes.RequestStatus statusSecond,,,,,,,) = council.requests(second);
+
         assertEq(second, first + 1);
-        assertEq(uint256(_status(first)), uint256(IDisputes.RequestStatus.Rejected));
-        assertEq(uint256(_status(second)), uint256(IDisputes.RequestStatus.Pending));
+        assertEq(uint256(statusFirst), uint256(IDisputes.RequestStatus.Rejected));
+        assertEq(uint256(statusSecond), uint256(IDisputes.RequestStatus.Pending));
     }
 
     function test_RulingEmitsEvent() public {
@@ -313,7 +321,9 @@ contract DisputesTest is CouncilFixture {
 
         IDisputes.RequestStatus expected =
             ruling == ACCEPT ? IDisputes.RequestStatus.Approved : IDisputes.RequestStatus.Rejected;
-        assertEq(uint256(_status(requestId)), uint256(expected));
+
+        (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
+        assertEq(uint256(status), uint256(expected));
     }
 
     function testFuzz_RuleRevertsAboveChoices(uint256 ruling) public {
