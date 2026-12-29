@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.13;
+
+import {IBlacklist} from "src/blacklist/IBlacklist.sol";
+import {IDisputes} from "src/disputes/IDisputes.sol";
+import {CouncilFixture} from "./CouncilFixture.sol";
+
+/// @title PublicBlacklistTest
+/// @notice Tests focused on public blacklist state and execution gating.
+contract PublicBlacklistTest is CouncilFixture {
+    function test_AddressBlacklistingAndRetrieval() public {
+        _blacklist(addr1);
+
+        assertTrue(council.isBlacklisted(addr1));
+        assertFalse(council.isBlacklisted(addr2));
+    }
+
+    function test_AnyoneCanExecuteAfterApproval() public {
+        address[] memory list = _two(addr1, addr2);
+        uint256 requestId = _approveAdd(list);
+
+        executor = stranger;
+        _executeAdd(requestId, list);
+        executor = address(0);
+
+        assertTrue(council.isBlacklisted(addr1));
+        assertTrue(council.isBlacklisted(addr2));
+    }
+
+    function test_AddEmitsBlacklistAndConsumedEvents() public {
+        uint256 requestId = _approveAdd(_one(addr1));
+
+        vm.expectEmit(true, true, false, false, address(council));
+        emit IDisputes.RequestConsumed(requestId);
+        vm.expectEmit(true, false, false, false, address(council));
+        emit IBlacklist.AddressBlacklisted(addr1);
+        _executeAdd(requestId, _one(addr1));
+    }
+
+    function test_RemoveClearsMapping() public {
+        _blacklist(addr1);
+        _unblacklist(addr1);
+
+        assertFalse(council.isBlacklisted(addr1));
+        assertEq(council.getBlacklistSize(), 0);
+    }
+
+    function test_RemoveEmitsUnblacklistAndConsumedEvents() public {
+        _blacklist(addr1);
+        uint256 requestId = _approveRemove(_one(addr1));
+
+        vm.expectEmit(true, true, false, false, address(council));
+        emit IDisputes.RequestConsumed(requestId);
+        vm.expectEmit(true, false, false, false, address(council));
+        emit IBlacklist.AddressUnblacklisted(addr1);
+        _executeRemove(requestId, _one(addr1));
+    }
+
+    function test_RemovedAddressCanBeAddedAgainByNewRequest() public {
+        _blacklist(addr1);
+        _unblacklist(addr1);
+        _blacklist(addr1);
+
+        assertTrue(council.isBlacklisted(addr1));
+        assertEq(council.getBlacklistSize(), 1);
+    }
+
+    function testFuzz_AddThenRemoveAnyAddress(address addr) public {
+        vm.assume(addr != address(0));
+
+        _blacklist(addr);
+        assertTrue(council.isBlacklisted(addr));
+
+        _unblacklist(addr);
+        assertFalse(council.isBlacklisted(addr));
+    }
+
+    function test_StrangerCannotExecuteWithoutRuling() public {
+        address[] memory list = _one(addr1);
+        uint256[] memory hints = new uint256[](1);
+
+        executor = stranger;
+        vm.expectRevert("No positive ruling");
+        council.executeRequest(1, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+        vm.expectRevert("No positive ruling");
+        council.executeRequest(1, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0));
+        executor = address(0);
+    }
+
+    function test_CannotExecutePendingRequest() public {
+        address[] memory list = _one(addr1);
+        uint256 requestId = _requestAdd(list);
+        uint256[] memory hints = new uint256[](1);
+
+        vm.expectRevert("No positive ruling");
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+    }
+
+    function test_CannotExecuteRejectedOrRefusedRequest() public {
+        address[] memory list = _one(addr1);
+        uint256[] memory hints = new uint256[](1);
+        uint256 rejected = _requestAdd(list);
+        _rule(rejected, REJECT);
+        uint256 refused = _requestAdd(list);
+        _rule(refused, REFUSE);
+
+        vm.expectRevert("No positive ruling");
+        council.executeRequest(rejected, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+        vm.expectRevert("No positive ruling");
+        council.executeRequest(refused, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+        assertFalse(council.isBlacklisted(addr1));
+    }
+
+    function test_CannotExecuteExecutedRequestAgain() public {
+        address[] memory list = _one(addr1);
+        uint256 requestId = _blacklist(addr1);
+        uint256[] memory hints = new uint256[](1);
+
+        vm.expectRevert("No positive ruling");
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+    }
+
+    function test_ExecutedRequestRecordIsKept() public {
+        address[] memory list = _two(addr1, addr2);
+        uint256 requestId = _blacklistAll(list);
+
+        (,, uint64 approvalSeq, uint32 count, uint32 cursor,, bytes32 actionsHash, bytes32 remainingHash) =
+            council.requests(requestId);
+        assertEq(approvalSeq, 1);
+        assertEq(count, 2);
+        assertEq(cursor, 2);
+        assertEq(actionsHash, _hashFromAdd(list, 0));
+        assertEq(remainingHash, bytes32(0));
+    }
+
+    function test_AddApprovalCannotBeUsedToRemove() public {
+        _blacklist(addr1);
+        address[] memory list = _one(addr2);
+        uint256 requestId = _approveAdd(list);
+        uint256[] memory hints = new uint256[](1);
+
+        vm.expectRevert("Chunk mismatch");
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0));
+    }
+}

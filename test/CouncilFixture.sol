@@ -4,7 +4,8 @@ pragma solidity ^0.8.13;
 import {Test} from "forge-std/Test.sol";
 import {Council} from "src/Council.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {MockArbitrator, MockEvidenceModule} from "./mocks/MockKleros.sol";
+import {MockArbitrator} from "./mocks/MockArbitrator.sol";
+import {MockEvidenceModule} from "./mocks/MockEvidenceModule.sol";
 
 /// @notice Shared deployment and helpers for the Council test suites.
 /// @dev The private tree is not readable, so we mirror its physical leaf layout (sentinel at 0, one slot per insert, tombstones on removal)
@@ -106,16 +107,21 @@ abstract contract CouncilFixture is Test {
     // ---------------------------------------------------------- Requests
 
     function _addActions(address[] memory list) internal pure returns (IDisputes.Action[] memory actions) {
-        actions = new IDisputes.Action[](list.length);
-        for (uint256 i = 0; i < list.length; i++) {
-            actions[i] = IDisputes.Action({addr: list[i], requiredIndex: 0, actionType: IDisputes.ActionType.Add});
-        }
+        return _actions(list, IDisputes.ActionType.Add);
     }
 
     function _removeActions(address[] memory list) internal pure returns (IDisputes.Action[] memory actions) {
+        return _actions(list, IDisputes.ActionType.Remove);
+    }
+
+    function _actions(address[] memory list, IDisputes.ActionType actionType)
+        private
+        pure
+        returns (IDisputes.Action[] memory actions)
+    {
         actions = new IDisputes.Action[](list.length);
         for (uint256 i = 0; i < list.length; i++) {
-            actions[i] = IDisputes.Action({addr: list[i], requiredIndex: 0, actionType: IDisputes.ActionType.Remove});
+            actions[i] = IDisputes.Action({addr: list[i], requiredIndex: 0, actionType: actionType});
         }
     }
 
@@ -174,39 +180,43 @@ abstract contract CouncilFixture is Test {
 
     /// @dev Executes `list[from:to]` as one chunk, mirroring the skip rule to keep the leaf mirror exact.
     function _executeAddChunk(uint256 requestId, address[] memory list, uint256 from, uint256 to) internal {
-        address[] memory chunk = _slice(list, from, to);
-        IDisputes.Action[] memory items = new IDisputes.Action[](chunk.length);
-        for (uint256 i = 0; i < chunk.length; i++) {
-            if (council.isBlacklisted(chunk[i])) continue;
-            items[i] = IDisputes.Action({
-                addr: chunk[i], requiredIndex: _mirrorInsert(chunk[i]), actionType: IDisputes.ActionType.Add
-            });
-        }
-        for (uint256 i = 0; i < chunk.length; i++) {
-            if (items[i].addr == address(0)) {
-                items[i] = IDisputes.Action({addr: chunk[i], requiredIndex: 0, actionType: IDisputes.ActionType.Add});
-            }
-        }
-        _asExecutor();
-        council.executeRequest(requestId, items, _hashFrom(_addActions(list), to));
+        _executeChunk(requestId, list, from, to, IDisputes.ActionType.Add);
     }
 
     function _executeRemoveChunk(uint256 requestId, address[] memory list, uint256 from, uint256 to) internal {
+        _executeChunk(requestId, list, from, to, IDisputes.ActionType.Remove);
+    }
+
+    function _executeChunk(
+        uint256 requestId,
+        address[] memory list,
+        uint256 from,
+        uint256 to,
+        IDisputes.ActionType actionType
+    ) private {
         address[] memory chunk = _slice(list, from, to);
         IDisputes.Action[] memory items = new IDisputes.Action[](chunk.length);
         for (uint256 i = 0; i < chunk.length; i++) {
-            if (!council.isBlacklisted(chunk[i])) continue;
-            items[i] = IDisputes.Action({
-                addr: chunk[i], requiredIndex: _mirrorRemove(chunk[i]), actionType: IDisputes.ActionType.Remove
-            });
+            bool listed = council.isBlacklisted(chunk[i]);
+            if (actionType == IDisputes.ActionType.Add) {
+                if (listed) continue;
+                items[i] = IDisputes.Action({
+                    addr: chunk[i], requiredIndex: _mirrorInsert(chunk[i]), actionType: IDisputes.ActionType.Add
+                });
+            } else {
+                if (!listed) continue;
+                items[i] = IDisputes.Action({
+                    addr: chunk[i], requiredIndex: _mirrorRemove(chunk[i]), actionType: IDisputes.ActionType.Remove
+                });
+            }
         }
         for (uint256 i = 0; i < chunk.length; i++) {
             if (items[i].addr == address(0)) {
-                items[i] = IDisputes.Action({addr: chunk[i], requiredIndex: 0, actionType: IDisputes.ActionType.Remove});
+                items[i] = IDisputes.Action({addr: chunk[i], requiredIndex: 0, actionType: actionType});
             }
         }
         _asExecutor();
-        council.executeRequest(requestId, items, _hashFrom(_removeActions(list), to));
+        council.executeRequest(requestId, items, _hashFrom(_actions(list, actionType), to));
     }
 
     function _asExecutor() private {
