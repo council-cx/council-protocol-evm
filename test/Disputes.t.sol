@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {Vm} from "forge-std/Vm.sol";
+import {Vm} from "../lib/forge-std/src/Vm.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
 import {IArbitrableV2} from "@kleros/arbitration/interfaces/IArbitrableV2.sol";

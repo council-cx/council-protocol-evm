@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {Vm} from "forge-std/Vm.sol";
+import {Vm} from "../lib/forge-std/src/Vm.sol";
 import {LeanIMTPlus, LeanIMTPlusProof} from "@zk-kit/lean-imt-plus/LeanIMTPlus.sol";
 import {PoseidonT4} from "poseidon-solidity/PoseidonT4.sol";
 import {IBlacklist} from "src/blacklist/IBlacklist.sol";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {VmSafe} from "forge-std/Vm.sol";
+import {VmSafe} from "../../lib/forge-std/src/Vm.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
 import {CouncilFixture} from "./CouncilFixture.sol";
 
