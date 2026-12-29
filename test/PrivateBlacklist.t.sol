@@ -2,7 +2,7 @@
 pragma solidity ^0.8.13;
 
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {CouncilFixture} from "./CouncilFixture.sol";
+import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 
 /// @title PrivateBlacklistTest
 /// @notice Tests focused on private-tree execution and mixed public/private behavior.

@@ -5,7 +5,7 @@ import {Vm} from "forge-std/Vm.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
 import {IArbitrableV2} from "@kleros/arbitration/interfaces/IArbitrableV2.sol";
-import {CouncilFixture} from "./CouncilFixture.sol";
+import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 
 /// @title DisputesTest
 /// @notice Tests for the Kleros dispute flow: requests, rulings and governance

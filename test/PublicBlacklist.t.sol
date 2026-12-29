@@ -3,7 +3,7 @@ pragma solidity ^0.8.13;
 
 import {IBlacklist} from "src/blacklist/IBlacklist.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {CouncilFixture} from "./CouncilFixture.sol";
+import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 
 /// @title PublicBlacklistTest
 /// @notice Tests focused on public blacklist state and execution gating.

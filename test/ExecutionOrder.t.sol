@@ -3,7 +3,7 @@ pragma solidity ^0.8.13;
 
 import {Vm} from "forge-std/Vm.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {CouncilFixture} from "./CouncilFixture.sol";
+import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 
 /// @title ExecutionOrderTest
 /// @notice Approved requests are executed one at a time, in the order of their final rulings

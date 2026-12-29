@@ -6,7 +6,7 @@ import {LeanIMTPlus, LeanIMTPlusProof} from "@zk-kit/lean-imt-plus/LeanIMTPlus.s
 import {PoseidonT4} from "poseidon-solidity/PoseidonT4.sol";
 import {IBlacklist} from "src/blacklist/IBlacklist.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {CouncilFixture} from "./CouncilFixture.sol";
+import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 
 /// @title RootHistoryTest
 /// @notice The ring of the last 3 recorded roots, `isKnownRoot` and the historical-root proof check

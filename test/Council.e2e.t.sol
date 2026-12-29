@@ -3,7 +3,7 @@ pragma solidity ^0.8.13;
 
 import {console} from "forge-std/console.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {CouncilFixture} from "./CouncilFixture.sol";
+import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 
 /// @title CouncilE2ETest
 /// @notice End-to-end flows through request, Kleros ruling and chunked blacklist execution
