@@ -2,15 +2,16 @@
 pragma solidity ^0.8.13;
 
 import {FilledTreeFixture} from "./FilledTreeFixture.sol";
+import {IDisputes} from "src/disputes/IDisputes.sol";
 
 /// @title AddressesPerTransactionTest
 /// @notice `MAX_ADDRESSES_PER_REQUEST` is derived from the EIP-7825 single-transaction gas cap
-/// (see the NatSpec of the constant). These tests check that a full request fits in one `add` call and
+/// (see the NatSpec of the constant). These tests check that a full request fits in one `executeRequest` call and
 /// document the derivation. Measurements behind the fit: GasBench.t.sol.
 contract AddressesPerTransactionTest is FilledTreeFixture {
     uint256 private constant MARGIN_PERCENT = 90; // keep 10 percent of the cap free
 
-    // Least squares fits of the measured gas of `add` on trees of depth 10..17 (see GasBench.t.sol):
+    // Least squares fits of the measured gas of `executeRequest` on trees of depth 10..17 (see GasBench.t.sol):
     // perAddress(d): slope over the chunk size. fixed(d): gas of a 1-address call (includes one address: conservative).
     uint256 private constant PER_ADDRESS_BASE = 284_338;
     uint256 private constant PER_ADDRESS_PER_DEPTH = 38_243;
@@ -77,7 +78,7 @@ contract AddressesPerTransactionTest is FilledTreeFixture {
         assertLt(gasUsed, TX_GAS_CAP);
         // one step: the whole request is executed and the queue moves on
         uint256 requestId = _approveAdd(list);
-        council.add(requestId, list, hints, bytes32(0));
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
         assertEq(uint256(_status(requestId)), 4); // Executed
         for (uint256 i = 0; i < list.length; i++) {
             assertTrue(council.isBlacklisted(list[i]));

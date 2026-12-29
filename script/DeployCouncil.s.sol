@@ -18,8 +18,7 @@ contract DeployCouncil is Script {
             IArbitratorV2(vm.envAddress("KLEROS_CORE")),
             IEvidenceModule(vm.envAddress("KLEROS_EVIDENCE_MODULE")),
             extraData,
-            vm.envUint("ADD_TEMPLATE_ID"),
-            vm.envUint("REMOVE_TEMPLATE_ID")
+            vm.envUint("REQUEST_TEMPLATE_ID")
         );
         vm.stopBroadcast();
 

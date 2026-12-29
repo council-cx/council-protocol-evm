@@ -8,6 +8,25 @@ import {CouncilFixture} from "./CouncilFixture.sol";
 /// @title CouncilE2ETest
 /// @notice End-to-end flows through request, Kleros ruling and chunked blacklist execution
 contract CouncilE2ETest is CouncilFixture {
+    function test_E2E_MixedRequestCanRemoveAndAddInSameExecution() public {
+        _blacklist(addr1);
+
+        IDisputes.Action[] memory actions = new IDisputes.Action[](2);
+        actions[0] = IDisputes.Action({addr: addr1, requiredIndex: 0, actionType: IDisputes.ActionType.Remove});
+        actions[1] = IDisputes.Action({addr: addr2, requiredIndex: 0, actionType: IDisputes.ActionType.Add});
+        uint256 requestId = _request(actions);
+        _approve(requestId);
+
+        IDisputes.Action[] memory chunk = new IDisputes.Action[](2);
+        chunk[0] = IDisputes.Action({addr: addr1, requiredIndex: 0, actionType: IDisputes.ActionType.Remove});
+        chunk[1] = IDisputes.Action({addr: addr2, requiredIndex: 0, actionType: IDisputes.ActionType.Add});
+        council.executeRequest(requestId, chunk, bytes32(0));
+
+        assertFalse(council.isBlacklisted(addr1));
+        assertTrue(council.isBlacklisted(addr2));
+        assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
+    }
+
     function test_E2E_AddThenRemoveLifecycle() public {
         address[] memory list = _two(addr1, addr2);
         uint256 addId = _requestAdd(list);

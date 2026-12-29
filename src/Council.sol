@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {IArbitratorV2} from "@kleros/arbitration/interfaces/IArbitratorV2.sol";
 import {PublicBlacklist} from "./blacklist/PublicBlacklist.sol";
 import {PrivateBlacklist} from "./blacklist/PrivateBlacklist.sol";
@@ -10,84 +9,49 @@ import {IEvidenceModule} from "./disputes/IEvidenceModule.sol";
 
 /// @title Council
 /// @notice A blacklist that allows users to add or remove addresses.
-/// @dev The addition and removal requests need to be approved through a Kleros dispute.
+/// @dev Requests can mix add/remove actions and need to be approved through a Kleros dispute.
 contract Council is PublicBlacklist, PrivateBlacklist, KlerosDisputes {
     /// @notice Initializes the Council contract
     /// @param _arbitrator The arbitrator contract (KlerosCore) used for disputes
     /// @param _evidenceModule The evidence module contract used for disputes
     /// @param extraData Extra data for the arbitrator, encoded as `abi.encode(courtID, minJurors, disputeKitID)`
-    /// @param _addTemplateId The template ID used for add requests
-    /// @param _removeTemplateId The template ID used for remove requests
+    /// @param _requestTemplateId The template ID used for mixed add/remove requests
     constructor(
         IArbitratorV2 _arbitrator,
         IEvidenceModule _evidenceModule,
         bytes memory extraData,
-        uint256 _addTemplateId,
-        uint256 _removeTemplateId
-    ) KlerosDisputes(_arbitrator, _evidenceModule, extraData, _addTemplateId, _removeTemplateId) {}
+        uint256 _requestTemplateId
+    ) KlerosDisputes(_arbitrator, _evidenceModule, extraData, _requestTemplateId) {}
 
-    /// @notice Add the next chunk of addresses to the blacklist after the addition request has been approved.
+    /// @notice Execute the next chunk of actions after the request has been approved.
     /// Anyone can call this function, the request has to be approved and be the next one to execute.
-    /// @dev we use a hash chain to ensure the integrity of the request's list without storing the list on-chain.
-    /// @param requestId The approved addition request
-    /// @param chunk The next addresses of the request's list, in order, starting at the request's current cursor
-    /// @param lowLeavesIndexes physical index of the predecessor leaf in the LeanIMT+ sorted list per address.
-    /// @param remainingHash Hash of the addresses that follow `chunk` (bytes32(0) for the last chunk)
-    function add(
-        uint256 requestId,
-        address[] calldata chunk,
-        uint256[] calldata lowLeavesIndexes,
-        bytes32 remainingHash
-    ) external {
-        require(chunk.length == lowLeavesIndexes.length, "Length mismatch");
-        KlerosDisputes._advanceRequest(requestId, RequestType.Add, chunk, remainingHash);
+    /// @dev we use a hash chain to ensure the integrity of the request list without storing it on-chain.
+    /// @param requestId The approved request
+    /// @param chunk The next action items of the request list, starting at the request cursor
+    /// @param remainingHash Hash of the action items that follow `chunk` (bytes32(0) for the last chunk)
+    function executeRequest(uint256 requestId, Action[] calldata chunk, bytes32 remainingHash) external {
+        KlerosDisputes._advanceRequest(requestId, chunk, remainingHash);
 
         for (uint256 i = 0; i < chunk.length; i++) {
-            _addOne(requestId, chunk[i], lowLeavesIndexes[i]);
+            if (chunk[i].actionType == ActionType.Add) {
+                _addOne(requestId, chunk[i].addr, chunk[i].requiredIndex);
+            } else if (chunk[i].actionType == ActionType.Remove) {
+                _removeOne(requestId, chunk[i].addr, chunk[i].requiredIndex);
+            } else {
+                revert("Invalid action type");
+            }
         }
 
         PrivateBlacklist._recordRoot();
     }
 
-    /// @notice Remove the next chunk of addresses from the blacklist after the removal request has been approved.
-    /// Anyone can call this function, the request has to be approved and be the next one to execute.
-    /// @dev we use a hash chain to ensure the integrity of the request's list without storing the list on-chain.
-    /// @param requestId The approved removal request
-    /// @param chunk The next addresses of the request's list, in order, starting at the request's current cursor
-    /// @param predecessorIndexes physical index of the leaf whose nextValue is that address
-    /// @param remainingHash Hash of the addresses that follow `chunk` (bytes32(0) for the last chunk)
-    function remove(
-        uint256 requestId,
-        address[] calldata chunk,
-        uint256[] calldata predecessorIndexes,
-        bytes32 remainingHash
-    ) external {
-        require(chunk.length == predecessorIndexes.length, "Length mismatch");
-        KlerosDisputes._advanceRequest(requestId, RequestType.Remove, chunk, remainingHash);
-
-        for (uint256 i = 0; i < chunk.length; i++) {
-            _removeOne(requestId, chunk[i], predecessorIndexes[i]);
-        }
-
-        PrivateBlacklist._recordRoot();
-    }
-
-    /// @notice Open ONE dispute asking to blacklist every address in the list.
-    /// Jurors rule on the whole set: one wrong address means the whole request must be rejected.
+    /// @notice Open ONE dispute asking to execute all actions in the list.
+    /// Jurors rule on the whole set: one wrong action means the whole request must be rejected.
     /// msg.value pays the arbitration fee.
-    /// @param addresses Non-empty, at most MAX_ADDRESSES_PER_REQUEST, strictly ascending
+    /// @param actions Non-empty, at most MAX_ADDRESSES_PER_REQUEST, strictly ascending by address
     /// @param evidenceURI IPFS path to the evidence, e.g. "/ipfs/Qm..."
-    function addRequest(address[] calldata addresses, string calldata evidenceURI) external payable {
-        KlerosDisputes._openRequest(addresses, RequestType.Add, evidenceURI);
-    }
-
-    /// @notice Open ONE dispute asking to remove every address in the list from the blacklist.
-    /// Jurors rule on the whole set: one wrong address means the whole request must be rejected.
-    /// msg.value pays the arbitration fee.
-    /// @param addresses Non-empty, at most MAX_ADDRESSES_PER_REQUEST, strictly ascending
-    /// @param evidenceURI IPFS path to the evidence, e.g. "/ipfs/Qm..."
-    function removeRequest(address[] calldata addresses, string calldata evidenceURI) external payable {
-        KlerosDisputes._openRequest(addresses, RequestType.Remove, evidenceURI);
+    function createRequest(Action[] calldata actions, string calldata evidenceURI) external payable {
+        KlerosDisputes._openRequest(actions, evidenceURI);
     }
 
     /// @notice Checks if an address is currently blacklisted
@@ -124,6 +88,6 @@ contract Council is PublicBlacklist, PrivateBlacklist, KlerosDisputes {
         }
 
         PublicBlacklist._remove(addr);
-        PrivateBlacklist._remove(addr, predecessorIndex); // predecessorIndex is private-tree only
+        PrivateBlacklist._remove(addr, predecessorIndex);
     }
 }

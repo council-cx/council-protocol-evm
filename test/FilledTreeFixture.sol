@@ -2,6 +2,7 @@
 pragma solidity ^0.8.13;
 
 import {VmSafe} from "forge-std/Vm.sol";
+import {IDisputes} from "src/disputes/IDisputes.sol";
 import {CouncilFixture} from "./CouncilFixture.sol";
 
 /// @notice Fills the private tree with a known layout so that low-leaf (predecessor) hints are computable
@@ -31,7 +32,7 @@ abstract contract FilledTreeFixture is CouncilFixture {
                 list[j] = _fillValue(filled + j);
                 hints[j] = filled + j; // physical index of the previous leaf (0 = sentinel)
             }
-            council.add(_approveAdd(list), list, hints, bytes32(0));
+            council.executeRequest(_approveAdd(list), _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
             filled += n;
         }
         vm.resumeGasMetering();
@@ -55,19 +56,21 @@ abstract contract FilledTreeFixture is CouncilFixture {
         }
     }
 
-    /// @dev Gas of the transaction `council.add(...)`: execution measured with cold storage, plus the intrinsic
+    /// @dev Gas of the transaction `council.executeRequest(...)`: execution measured with cold storage, plus the intrinsic
     /// gas (21,000 and calldata bytes). The state is restored afterwards, so measurements do not accumulate.
     function _gasOfAdd(address[] memory list, uint256[] memory hints) internal returns (uint256 total) {
         uint256 snapshot = vm.snapshotState();
         uint256 requestId = _approveAdd(list);
-        bytes memory data = abi.encodeCall(council.add, (requestId, list, hints, bytes32(0)));
+        bytes memory data = abi.encodeCall(
+            council.executeRequest, (requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0))
+        );
         address treeLibrary = _findTreeLibrary(data);
         vm.cool(address(council));
         vm.cool(treeLibrary);
         uint256 before = gasleft();
         (bool ok,) = address(council).call(data);
         uint256 used = before - gasleft();
-        require(ok, "add reverted");
+        require(ok, "executeRequest reverted");
         total = used + _intrinsicGas(data);
         vm.revertToState(snapshot);
     }
@@ -77,7 +80,7 @@ abstract contract FilledTreeFixture is CouncilFixture {
         uint256 snapshot = vm.snapshotState();
         vm.startStateDiffRecording();
         (bool ok,) = address(council).call(data);
-        require(ok, "add reverted");
+        require(ok, "executeRequest reverted");
         VmSafe.AccountAccess[] memory accesses = vm.stopAndReturnStateDiff();
         for (uint256 i = 0; i < accesses.length; i++) {
             if (accesses[i].kind == VmSafe.AccountAccessKind.DelegateCall) found = accesses[i].account;

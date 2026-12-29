@@ -8,7 +8,7 @@ The Private Blacklist system allows users to prove their address is **not** blac
 
 ### Two-Layer System
 
-The blacklist is the single source of truth. `add` / `remove` are gated by Kleros: they only succeed for a request that Kleros jurors approved (see [Kleros Integration](/context/KLEROS_INTEGRATION)). Anyone can execute an approved request; nobody can edit the list directly. Each call updates both views:
+The blacklist is the single source of truth. `executeRequest` is gated by Kleros: it only succeeds for a request that Kleros jurors approved (see [Kleros Integration](/context/KLEROS_INTEGRATION)). Anyone can execute an approved request; nobody can edit the list directly. Each call updates both views:
 
 1. **Public mapping** (`isBlacklisted`)
    - Anyone can query if an address is blacklisted
@@ -93,7 +93,7 @@ The contract keeps a ring of the 3 most recent roots, each with timestamps:
 - **`getRoot()`** returns the current root and **`getRootHistory()`** returns up to 3 roots, oldest first, current last.
 - **`rootTimestamp(root)`** returns `(appliedAt, supersededAt)`.
 - **`isKnownRoot(root, maxStaleness)`** is true when the root is current, or was superseded at most `maxStaleness` seconds ago and is still in the ring.
-- A root is recorded once per transaction (`RootUpdated(newRoot, oldRoot)`), even when one `add` inserts several addresses.
+- A root is recorded once per transaction (`RootUpdated(newRoot, oldRoot)`), even when one `executeRequest` call processes several addresses.
 
 A count alone does not bound time, so the timestamps matter: an address added after a root was superseded must not keep using a clean proof from that root. Integrators that want tight security use `maxStaleness = 0`.
 
@@ -117,7 +117,7 @@ Same addresses, different queries
 Operational workflow:
 1. **Detection**: Address is flagged as malicious and a request with evidence is filed
 2. **Ruling**: Kleros jurors approve the request
-3. **Addition**: Anyone calls `add` for the approved request, which updates the public mapping and the merkle tree atomically
+3. **Execution**: Anyone calls `executeRequest` for the approved request, which updates the public mapping and the merkle tree atomically according to each item's action type
 4. **Off-chain Sync**: Off-chain service reads the new root and leaf indices
 5. **Off-chain Generation**: Users can now download tree and generate proofs
 6. **Verification**: Users submit proofs to `Blacklist`
@@ -245,7 +245,7 @@ Each has different depth and proves against the appropriate tree size.
 
 3. **Execution Helper**
    - Computes `lowLeafIndex` / `predecessorIndex` for approved requests
-   - Submits `add` / `remove` once Kleros has approved a request
+   - Submits `executeRequest` chunks once Kleros has approved a request
    - Tracks root history
 
 ### Gas Optimization

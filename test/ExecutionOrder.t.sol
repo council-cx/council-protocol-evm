@@ -12,19 +12,19 @@ contract ExecutionOrderTest is CouncilFixture {
     address private constant W = address(0x600);
 
     function _seq(uint256 requestId) private view returns (uint64 seq) {
-        (,,, seq,,,,,) = council.requests(requestId);
+        (,, seq,,,,,) = council.requests(requestId);
     }
 
     function _isListed(address addr) private view returns (bool) {
         return council.isBlacklisted(addr);
     }
 
-    /// @dev Calls `add` with placeholder arguments: only the queue check can make it revert this way.
+    /// @dev Calls `executeRequest` with placeholder add items: only the queue check can make it revert this way.
     function _tryAddOutOfOrder(uint256 requestId) private {
-        address[] memory chunk = _one(addr1);
         uint256[] memory hints = new uint256[](1);
+        IDisputes.Action[] memory chunk = _items(_one(addr1), hints, IDisputes.ActionType.Add);
         vm.expectRevert("Out of order");
-        council.add(requestId, chunk, hints, bytes32(0));
+        council.executeRequest(requestId, chunk, bytes32(0));
     }
 
     // ---------------------------------------------------------- Sequence ids
@@ -92,7 +92,7 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert("Out of order");
-        council.remove(second, _one(addr2), hints, bytes32(0));
+        council.executeRequest(second, _items(_one(addr2), hints, IDisputes.ActionType.Remove), bytes32(0));
 
         _executeRemove(first, _one(addr1));
         _executeRemove(second, _one(addr2));
@@ -191,7 +191,7 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert("No positive ruling");
-        council.add(id, list, hints, bytes32(0));
+        council.executeRequest(id, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
     }
 
     function test_UnapprovedRequestIsNeverFirstInQueue() public {
@@ -200,7 +200,7 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert("No positive ruling");
-        council.add(id, _one(addr1), hints, bytes32(0));
+        council.executeRequest(id, _items(_one(addr1), hints, IDisputes.ActionType.Add), bytes32(0));
     }
 
     // ------------------------------------------------- Stale approval scenario
@@ -223,7 +223,7 @@ contract ExecutionOrderTest is CouncilFixture {
 
         uint256[] memory hints = new uint256[](1);
         vm.expectRevert("Out of order");
-        council.remove(idC, _one(X), hints, bytes32(0)); // C cannot jump ahead of A
+        council.executeRequest(idC, _items(_one(X), hints, IDisputes.ActionType.Remove), bytes32(0)); // C cannot jump ahead of A
 
         _executeAdd(idA, a); // X is already listed: skipped
         _executeRemove(idC, _one(X));

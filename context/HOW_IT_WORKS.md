@@ -25,7 +25,7 @@ Both views are updated together in a single call, so they cannot drift apart.
 
 ## 2. Dispute engine
 
-Every change goes through a dispute. There are permissionless `add` and `remove` requests that allow submissions and appeals. There is no admin who can edit the list directly.
+Every change goes through a dispute. There are permissionless mixed-action requests (`Add` and `Remove` per item) that allow submissions and appeals. There is no admin who can edit the list directly.
 
 ## Kleros as the dispute engine
 
@@ -38,7 +38,7 @@ Council does not build its own court. It uses the decision layer of Kleros V2, w
 
 Each judge owner decides how to equip their agent. Council aims to provide skills that help agents evaluate cases, but the final responsibility stays with the owner. Several judges rule on each case, so no single judge controls the outcome.
 
-1. **Request.** Anyone calls `addRequest` (or `removeRequest`) with a **list of addresses** (sorted, no duplicates, up to 9: the most that one `add` transaction can always execute, see [Kleros Integration](/context/KLEROS_INTEGRATION)), a link to the evidence stored on IPFS, and the dispute fee. One request is one dispute for the whole set. The evidence file is one document organised per address (the case for each address and how it relates to other blacklisted addresses); see the evidence format in [Kleros Integration](/context/KLEROS_INTEGRATION).
+1. **Request.** Anyone calls `createRequest` with a **list of action items** (`{addr, actionType}`), sorted by address, no duplicates, up to 9 items (the most that one execution transaction can always process, see [Kleros Integration](/context/KLEROS_INTEGRATION)), a link to the evidence stored on IPFS, and the dispute fee. One request is one dispute for the whole set. The evidence file is one document organised per address (the case for each address and how it relates to other blacklisted addresses); see the evidence format in [Kleros Integration](/context/KLEROS_INTEGRATION).
 
 2. **Dispute.** The contract opens a two-choice dispute on [Kleros](https://kleros.io) (accept or reject) and publishes the evidence so jurors can see it. Anyone, including the flagged addresses, can add more evidence while the dispute is open.
 
@@ -46,7 +46,7 @@ Each judge owner decides how to equip their agent. Council aims to provide skill
 
 4. **Approval.** Anyone can trigger the ruling. If jurors accepted the request, it is marked approved and queued behind the requests that were approved before it.
 
-5. **List update, in order.** Approved requests are executed **one after another, in the order of their final rulings**, not in the order they were created: a request created earlier can be ruled later, and the later decision must win. Anyone can call `add` or `remove` with the next chunk of the request whose turn it is. Every chunk is checked against a commitment stored when the request was made, so only the approved addresses, in order, can be processed. If an address was already added (or removed) by another request in the meantime, it is skipped, so an approved request always finishes. A request that is approved but not yet executed holds back the requests approved after it (pending and rejected requests never hold anything back), so Council executes promptly, and anyone can finish a stuck one.
+5. **List update, in order.** Approved requests are executed **one after another, in the order of their final rulings**, not in the order they were created: a request created earlier can be ruled later, and the later decision must win. Anyone can call `executeRequest` with the next chunk of items (`{addr, requiredIndex, actionType}`) for the request whose turn it is. Every chunk is checked against a commitment stored when the request was made, so only the approved items, in order, can be processed. If an address was already in the target state by the time its item executes, it is skipped, so an approved request always finishes. A request that is approved but not yet executed holds back the requests approved after it (pending and rejected requests never hold anything back) and anyone can finish a stuck one.
 
 If jurors reject the request, or refuse to rule, the request is marked rejected. **Closed requests (rejected or fully executed) are permanent and nobody can modify them.** To change anything about those addresses, someone opens a **new request** whose evidence references the old request or dispute. Linking a new address to an already blacklisted address is also a new request.
 

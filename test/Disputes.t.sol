@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
@@ -21,26 +20,24 @@ contract DisputesTest is CouncilFixture {
         uint256 requestId = _requestAdd(list);
 
         (
-            IDisputes.RequestType requestType,
             IDisputes.RequestStatus status,
             address reqRequester,
             uint64 approvalSeq,
             uint32 count,
             uint32 cursor,
             uint256 reqDisputeID,
-            bytes32 addressesHash,
+            bytes32 actionsHash,
             bytes32 remainingHash
         ) = council.requests(requestId);
         assertEq(requestId, 1);
-        assertEq(uint256(requestType), uint256(IDisputes.RequestType.Add));
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Pending));
         assertEq(reqRequester, requester);
         assertEq(approvalSeq, 0);
         assertEq(count, 3);
         assertEq(cursor, 0);
         assertEq(reqDisputeID, disputeID);
-        assertEq(addressesHash, _hashFrom(list, 0));
-        assertEq(remainingHash, addressesHash);
+        assertEq(actionsHash, _hashFromAdd(list, 0));
+        assertEq(remainingHash, actionsHash);
         assertEq(council.disputeToRequestId(disputeID), requestId);
         assertEq(arbitrator.lastNumberOfChoices(), 2);
         assertEq(arbitrator.lastValue(), cost);
@@ -51,16 +48,16 @@ contract DisputesTest is CouncilFixture {
         _blacklistAll(_two(addr1, addr3));
         address[] memory list = _two(addr1, addr3);
         uint256 disputeID = arbitrator.nextDisputeID();
-        bytes32 listHash = _hashFrom(list, 0);
+        bytes32 listHash = _hashFromRemove(list, 0);
 
         vm.expectEmit(true, true, false, false, address(evidenceModule));
         emit Evidence(disputeID, address(council), "");
         vm.expectEmit(true, true, true, true, address(council));
-        emit IDisputes.RequestCreated(2, IDisputes.RequestType.Remove, disputeID, requester, EVIDENCE, 2, listHash);
+        emit IDisputes.RequestCreated(2, disputeID, requester, EVIDENCE, 2, listHash);
         vm.expectEmit(true, true, false, true, address(council));
-        emit IDisputes.AddressRequested(2, addr1, IDisputes.RequestType.Remove);
+        emit IDisputes.AddressRequested(2, addr1, IDisputes.ActionType.Remove);
         vm.expectEmit(true, true, false, true, address(council));
-        emit IDisputes.AddressRequested(2, addr3, IDisputes.RequestType.Remove);
+        emit IDisputes.AddressRequested(2, addr3, IDisputes.ActionType.Remove);
         _requestRemove(list);
     }
 
@@ -77,9 +74,9 @@ contract DisputesTest is CouncilFixture {
         assertEq(
             evidence,
             string.concat(
-                '{"name":"Request to add","description":"Submitted by 0x0000000000000000000000000000000000000002',
-                " to add 2 address(es). List hash ",
-                Strings.toHexString(uint256(_hashFrom(list, 0)), 32),
+                '{"name":"Request to update blacklist","description":"Submitted by 0x0000000000000000000000000000000000000002',
+                " to update 2 address action(s). List hash ",
+                Strings.toHexString(uint256(_hashFromAdd(list, 0)), 32),
                 '","fileURI":"',
                 EVIDENCE,
                 '"}'
@@ -113,7 +110,7 @@ contract DisputesTest is CouncilFixture {
         uint256 requestId = _requestAdd(list);
         uint256 creationGas = gasBefore - gasleft();
 
-        (,,,, uint32 count,,,,) = council.requests(requestId);
+        (,,, uint32 count,,,,) = council.requests(requestId);
         assertEq(count, max);
         emit log_named_uint("gas to create a max-size request", creationGas);
         assertLt(creationGas, 1_500_000, "creating the largest request stays cheap");
@@ -123,9 +120,9 @@ contract DisputesTest is CouncilFixture {
         address[] memory list = _sortedList(seed, n);
         uint256 requestId = _requestAdd(list);
 
-        (,,,, uint32 count,,, bytes32 addressesHash,) = council.requests(requestId);
+        (,,, uint32 count,,, bytes32 actionsHash,) = council.requests(requestId);
         assertEq(count, list.length);
-        assertEq(addressesHash, _hashFrom(list, 0));
+        assertEq(actionsHash, _hashFromAdd(list, 0));
     }
 
     // ------------------------------------------------------ Request reverts
@@ -134,51 +131,51 @@ contract DisputesTest is CouncilFixture {
         address[] memory list = new address[](0);
         vm.prank(requester);
         vm.expectRevert("Empty request");
-        council.addRequest{value: cost}(list, EVIDENCE);
+        council.createRequest{value: cost}(_addActions(list), EVIDENCE);
 
         vm.prank(requester);
         vm.expectRevert("Empty request");
-        council.removeRequest{value: cost}(list, EVIDENCE);
+        council.createRequest{value: cost}(_removeActions(list), EVIDENCE);
     }
 
     function test_CannotRequestOversizedList() public {
         address[] memory list = _range(0x1000, 1, council.MAX_ADDRESSES_PER_REQUEST() + 1);
         vm.prank(requester);
         vm.expectRevert("Too many addresses");
-        council.addRequest{value: cost}(list, EVIDENCE);
+        council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
     function test_CannotRequestZeroAddress() public {
         address[] memory list = _two(address(0), addr1);
         vm.prank(requester);
-        vm.expectRevert("Zero address");
-        council.addRequest{value: cost}(list, EVIDENCE);
+        vm.expectRevert("Zero address at start of the list");
+        council.createRequest{value: cost}(_addActions(list), EVIDENCE);
 
         list = _one(address(0));
         vm.prank(requester);
-        vm.expectRevert("Zero address");
-        council.removeRequest{value: cost}(list, EVIDENCE);
+        vm.expectRevert("Zero address at start of the list");
+        council.createRequest{value: cost}(_removeActions(list), EVIDENCE);
     }
 
     function test_CannotRequestUnsortedList() public {
         address[] memory list = _two(addr2, addr1);
         vm.prank(requester);
         vm.expectRevert("Addresses not strictly ascending");
-        council.addRequest{value: cost}(list, EVIDENCE);
+        council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
     function test_CannotRequestDuplicateAddress() public {
         address[] memory list = _two(addr1, addr1);
         vm.prank(requester);
         vm.expectRevert("Addresses not strictly ascending");
-        council.addRequest{value: cost}(list, EVIDENCE);
+        council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
     function test_CannotRequestWithEmptyEvidence() public {
         address[] memory list = _one(addr1);
         vm.prank(requester);
         vm.expectRevert("Empty evidence");
-        council.addRequest{value: cost}(list, "");
+        council.createRequest{value: cost}(_addActions(list), "");
     }
 
     function test_CannotRequestWithUnsafeEvidence() public {
@@ -187,7 +184,7 @@ contract DisputesTest is CouncilFixture {
         for (uint256 i = 0; i < bad.length; i++) {
             vm.prank(requester);
             vm.expectRevert("Invalid evidence URI");
-            council.addRequest{value: cost}(list, bad[i]);
+            council.createRequest{value: cost}(_addActions(list), bad[i]);
         }
     }
 
@@ -196,7 +193,7 @@ contract DisputesTest is CouncilFixture {
         uint256 lowFee = cost - 1;
         vm.prank(requester);
         vm.expectRevert("fee too low");
-        council.addRequest{value: lowFee}(list, EVIDENCE);
+        council.createRequest{value: lowFee}(_addActions(list), EVIDENCE);
 
         assertEq(council.requestCount(), 0);
     }
@@ -211,7 +208,7 @@ contract DisputesTest is CouncilFixture {
 
         vm.prank(requester);
         vm.expectRevert("Addresses not strictly ascending");
-        council.addRequest{value: cost}(list, EVIDENCE);
+        council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
     // -------------------------------------------------------------- Rulings
@@ -226,15 +223,15 @@ contract DisputesTest is CouncilFixture {
     function test_RejectedRequestIsKeptAsRecordAndNothingChanges() public {
         address[] memory list = _two(addr1, addr2);
         uint256 requestId = _requestAdd(list);
-        (,,,,,, uint256 disputeID,,) = council.requests(requestId);
+        (,,,,, uint256 disputeID,,) = council.requests(requestId);
         _rule(requestId, REJECT);
 
-        (, IDisputes.RequestStatus status,,, uint32 count,, uint256 keptDisputeID, bytes32 addressesHash,) =
+        (IDisputes.RequestStatus status,,, uint32 count,, uint256 keptDisputeID, bytes32 actionsHash,) =
             council.requests(requestId);
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Rejected));
         assertEq(count, 2);
         assertEq(keptDisputeID, disputeID);
-        assertEq(addressesHash, _hashFrom(list, 0));
+        assertEq(actionsHash, _hashFromAdd(list, 0));
         assertEq(council.disputeToRequestId(disputeID), requestId);
         assertFalse(council.isBlacklisted(addr1));
         assertFalse(council.isBlacklisted(addr2));
@@ -261,7 +258,7 @@ contract DisputesTest is CouncilFixture {
 
     function test_RulingEmitsEvent() public {
         uint256 requestId = _requestAdd(_one(addr1));
-        (,,,,,, uint256 disputeID,,) = council.requests(requestId);
+        (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectEmit(true, true, false, true, address(council));
         emit IArbitrableV2.Ruling(arbitrator, disputeID, ACCEPT);
@@ -270,7 +267,7 @@ contract DisputesTest is CouncilFixture {
 
     function test_RuleOnlyByArbitrator() public {
         uint256 requestId = _requestAdd(_one(addr1));
-        (,,,,,, uint256 disputeID,,) = council.requests(requestId);
+        (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.prank(stranger);
         vm.expectRevert("Only arbitrator");
@@ -286,7 +283,7 @@ contract DisputesTest is CouncilFixture {
     function test_RuleRevertsOnAlreadyRuledDispute() public {
         uint256 requestId = _requestAdd(_one(addr1));
         _rule(requestId, ACCEPT);
-        (,,,,,, uint256 disputeID,,) = council.requests(requestId);
+        (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectRevert("No pending dispute");
         arbitrator.giveRuling(disputeID, REJECT);
@@ -294,10 +291,19 @@ contract DisputesTest is CouncilFixture {
 
     function test_RuleRevertsOutOfBounds() public {
         uint256 requestId = _requestAdd(_one(addr1));
-        (,,,,,, uint256 disputeID,,) = council.requests(requestId);
+        (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectRevert("Ruling out of bounds");
         arbitrator.giveRuling(disputeID, 3);
+    }
+
+    function test_InvalidActionTypeIsRejectedOnCreate() public {
+        IDisputes.Action[] memory actions = new IDisputes.Action[](1);
+        actions[0] = IDisputes.Action({addr: addr1, requiredIndex: 0, actionType: IDisputes.ActionType.None});
+
+        vm.prank(requester);
+        vm.expectRevert("Invalid action type");
+        council.createRequest{value: cost}(actions, EVIDENCE);
     }
 
     function testFuzz_OnlyAcceptRulingApproves(uint256 ruling) public {
@@ -313,7 +319,7 @@ contract DisputesTest is CouncilFixture {
     function testFuzz_RuleRevertsAboveChoices(uint256 ruling) public {
         ruling = bound(ruling, 3, type(uint256).max);
         uint256 requestId = _requestAdd(_one(addr1));
-        (,,,,,, uint256 disputeID,,) = council.requests(requestId);
+        (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectRevert("Ruling out of bounds");
         arbitrator.giveRuling(disputeID, ruling);

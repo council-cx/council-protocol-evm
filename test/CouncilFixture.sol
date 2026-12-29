@@ -12,8 +12,7 @@ abstract contract CouncilFixture is Test {
     uint256 internal constant REFUSE = 0;
     uint256 internal constant ACCEPT = 1;
     uint256 internal constant REJECT = 2;
-    uint256 internal constant ADD_TEMPLATE = 7;
-    uint256 internal constant REMOVE_TEMPLATE = 8;
+    uint256 internal constant REQUEST_TEMPLATE = 7;
     string internal constant EVIDENCE = "/ipfs/QmWQV5ZFFhEJiW8Lm7ay2zLxC2XS4wx1b2W7FfdrLMyQQc";
 
     uint256 internal cost;
@@ -33,9 +32,8 @@ abstract contract CouncilFixture is Test {
     function setUp() public virtual {
         arbitrator = new MockArbitrator();
         evidenceModule = new MockEvidenceModule();
-        council = new Council(
-            arbitrator, evidenceModule, abi.encode(uint256(1), uint256(3), uint256(1)), ADD_TEMPLATE, REMOVE_TEMPLATE
-        );
+        council =
+            new Council(arbitrator, evidenceModule, abi.encode(uint256(1), uint256(3), uint256(1)), REQUEST_TEMPLATE);
         cost = arbitrator.COST();
         vm.deal(requester, 10 ether);
     }
@@ -78,34 +76,70 @@ abstract contract CouncilFixture is Test {
         }
     }
 
-    /// @dev Commitment to `list[from:]`, same construction as the contract (bytes32(0) when `from == list.length`).
-    function _hashFrom(address[] memory list, uint256 from) internal pure returns (bytes32 acc) {
-        for (uint256 i = list.length; i > from; i--) {
-            acc = keccak256(abi.encode(list[i - 1], acc));
+    function _items(address[] memory list, uint256[] memory indexes, IDisputes.ActionType actionType)
+        internal
+        pure
+        returns (IDisputes.Action[] memory items)
+    {
+        require(list.length == indexes.length, "Length mismatch");
+        items = new IDisputes.Action[](list.length);
+        for (uint256 i = 0; i < list.length; i++) {
+            items[i] = IDisputes.Action({addr: list[i], requiredIndex: indexes[i], actionType: actionType});
         }
+    }
+
+    /// @dev Commitment to `actions[from:]`, same construction as the contract (bytes32(0) when `from == actions.length`).
+    function _hashFrom(IDisputes.Action[] memory actions, uint256 from) internal pure returns (bytes32 acc) {
+        for (uint256 i = actions.length; i > from; i--) {
+            acc = keccak256(abi.encode(actions[i - 1].addr, actions[i - 1].actionType, acc));
+        }
+    }
+
+    function _hashFromAdd(address[] memory list, uint256 from) internal pure returns (bytes32) {
+        return _hashFrom(_addActions(list), from);
+    }
+
+    function _hashFromRemove(address[] memory list, uint256 from) internal pure returns (bytes32) {
+        return _hashFrom(_removeActions(list), from);
     }
 
     // ---------------------------------------------------------- Requests
 
-    function _requestAdd(address[] memory list) internal returns (uint256 requestId) {
+    function _addActions(address[] memory list) internal pure returns (IDisputes.Action[] memory actions) {
+        actions = new IDisputes.Action[](list.length);
+        for (uint256 i = 0; i < list.length; i++) {
+            actions[i] = IDisputes.Action({addr: list[i], requiredIndex: 0, actionType: IDisputes.ActionType.Add});
+        }
+    }
+
+    function _removeActions(address[] memory list) internal pure returns (IDisputes.Action[] memory actions) {
+        actions = new IDisputes.Action[](list.length);
+        for (uint256 i = 0; i < list.length; i++) {
+            actions[i] = IDisputes.Action({addr: list[i], requiredIndex: 0, actionType: IDisputes.ActionType.Remove});
+        }
+    }
+
+    function _request(IDisputes.Action[] memory actions) internal returns (uint256 requestId) {
         vm.prank(requester);
-        council.addRequest{value: cost}(list, EVIDENCE);
+        council.createRequest{value: cost}(actions, EVIDENCE);
         return council.requestCount();
+    }
+
+    function _requestAdd(address[] memory list) internal returns (uint256 requestId) {
+        return _request(_addActions(list));
     }
 
     function _requestRemove(address[] memory list) internal returns (uint256 requestId) {
-        vm.prank(requester);
-        council.removeRequest{value: cost}(list, EVIDENCE);
-        return council.requestCount();
+        return _request(_removeActions(list));
     }
 
     function _approve(uint256 requestId) internal {
-        (,,,,,, uint256 disputeID,,) = council.requests(requestId);
+        (,,,,, uint256 disputeID,,) = council.requests(requestId);
         arbitrator.giveRuling(disputeID, ACCEPT);
     }
 
     function _rule(uint256 requestId, uint256 ruling) internal {
-        (,,,,,, uint256 disputeID,,) = council.requests(requestId);
+        (,,,,, uint256 disputeID,,) = council.requests(requestId);
         arbitrator.giveRuling(disputeID, ruling);
     }
 
@@ -120,11 +154,11 @@ abstract contract CouncilFixture is Test {
     }
 
     function _status(uint256 requestId) internal view returns (IDisputes.RequestStatus status) {
-        (, status,,,,,,,) = council.requests(requestId);
+        (status,,,,,,,) = council.requests(requestId);
     }
 
     function _cursor(uint256 requestId) internal view returns (uint256 cursor) {
-        (,,,,, uint32 c,,,) = council.requests(requestId);
+        (,,,, uint32 c,,,) = council.requests(requestId);
         return c;
     }
 
@@ -141,24 +175,38 @@ abstract contract CouncilFixture is Test {
     /// @dev Executes `list[from:to]` as one chunk, mirroring the skip rule to keep the leaf mirror exact.
     function _executeAddChunk(uint256 requestId, address[] memory list, uint256 from, uint256 to) internal {
         address[] memory chunk = _slice(list, from, to);
-        uint256[] memory hints = new uint256[](chunk.length);
+        IDisputes.Action[] memory items = new IDisputes.Action[](chunk.length);
         for (uint256 i = 0; i < chunk.length; i++) {
             if (council.isBlacklisted(chunk[i])) continue;
-            hints[i] = _mirrorInsert(chunk[i]);
+            items[i] = IDisputes.Action({
+                addr: chunk[i], requiredIndex: _mirrorInsert(chunk[i]), actionType: IDisputes.ActionType.Add
+            });
+        }
+        for (uint256 i = 0; i < chunk.length; i++) {
+            if (items[i].addr == address(0)) {
+                items[i] = IDisputes.Action({addr: chunk[i], requiredIndex: 0, actionType: IDisputes.ActionType.Add});
+            }
         }
         _asExecutor();
-        council.add(requestId, chunk, hints, _hashFrom(list, to));
+        council.executeRequest(requestId, items, _hashFrom(_addActions(list), to));
     }
 
     function _executeRemoveChunk(uint256 requestId, address[] memory list, uint256 from, uint256 to) internal {
         address[] memory chunk = _slice(list, from, to);
-        uint256[] memory hints = new uint256[](chunk.length);
+        IDisputes.Action[] memory items = new IDisputes.Action[](chunk.length);
         for (uint256 i = 0; i < chunk.length; i++) {
             if (!council.isBlacklisted(chunk[i])) continue;
-            hints[i] = _mirrorRemove(chunk[i]);
+            items[i] = IDisputes.Action({
+                addr: chunk[i], requiredIndex: _mirrorRemove(chunk[i]), actionType: IDisputes.ActionType.Remove
+            });
+        }
+        for (uint256 i = 0; i < chunk.length; i++) {
+            if (items[i].addr == address(0)) {
+                items[i] = IDisputes.Action({addr: chunk[i], requiredIndex: 0, actionType: IDisputes.ActionType.Remove});
+            }
         }
         _asExecutor();
-        council.remove(requestId, chunk, hints, _hashFrom(list, to));
+        council.executeRequest(requestId, items, _hashFrom(_removeActions(list), to));
     }
 
     function _asExecutor() private {

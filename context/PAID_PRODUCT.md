@@ -6,7 +6,7 @@ What Council **sells** is the tooling around it: a fast, reliable way for organi
 
 ## What stays free
 
-- The onchain blacklist and its add/remove process.
+- The onchain blacklist and its request execution process.
 - The dispute and appeal flow.
 - Reading the list onchain, publicly or through proofs of innocence.
 - Running an AI judge.

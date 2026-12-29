@@ -42,7 +42,7 @@ contract BlacklistTest is CouncilFixture {
         uint256 requestId = _approveAdd(_one(addr1));
 
         vm.expectEmit(true, true, false, false, address(council));
-        emit IDisputes.RequestConsumed(requestId, IDisputes.RequestType.Add);
+        emit IDisputes.RequestConsumed(requestId);
         vm.expectEmit(true, false, false, false, address(council));
         emit IBlacklist.AddressBlacklisted(addr1);
         _executeAdd(requestId, _one(addr1));
@@ -83,7 +83,7 @@ contract BlacklistTest is CouncilFixture {
         uint256 requestId = _approveRemove(_one(addr1));
 
         vm.expectEmit(true, true, false, false, address(council));
-        emit IDisputes.RequestConsumed(requestId, IDisputes.RequestType.Remove);
+        emit IDisputes.RequestConsumed(requestId);
         vm.expectEmit(true, false, false, false, address(council));
         emit IBlacklist.AddressUnblacklisted(addr1);
         _executeRemove(requestId, _one(addr1));
@@ -116,9 +116,9 @@ contract BlacklistTest is CouncilFixture {
 
         executor = stranger;
         vm.expectRevert("No positive ruling");
-        council.add(1, list, hints, bytes32(0));
+        council.executeRequest(1, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
         vm.expectRevert("No positive ruling");
-        council.remove(1, list, hints, bytes32(0));
+        council.executeRequest(1, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0));
         executor = address(0);
     }
 
@@ -128,7 +128,7 @@ contract BlacklistTest is CouncilFixture {
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert("No positive ruling");
-        council.add(requestId, list, hints, bytes32(0));
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
     }
 
     function test_CannotExecuteRejectedOrRefusedRequest() public {
@@ -140,9 +140,9 @@ contract BlacklistTest is CouncilFixture {
         _rule(refused, REFUSE);
 
         vm.expectRevert("No positive ruling");
-        council.add(rejected, list, hints, bytes32(0));
+        council.executeRequest(rejected, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
         vm.expectRevert("No positive ruling");
-        council.add(refused, list, hints, bytes32(0));
+        council.executeRequest(refused, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
         assertFalse(council.isBlacklisted(addr1));
     }
 
@@ -152,7 +152,7 @@ contract BlacklistTest is CouncilFixture {
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert("No positive ruling");
-        council.add(requestId, list, hints, bytes32(0));
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
         assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
     }
 
@@ -160,10 +160,12 @@ contract BlacklistTest is CouncilFixture {
         address[] memory list = _two(addr1, addr2);
         uint256 requestId = _blacklistAll(list);
 
-        (,,,, uint32 count, uint32 cursor,, bytes32 addressesHash, bytes32 remainingHash) = council.requests(requestId);
+        (,, uint64 approvalSeq, uint32 count, uint32 cursor,, bytes32 actionsHash, bytes32 remainingHash) =
+            council.requests(requestId);
+        assertEq(approvalSeq, 1);
         assertEq(count, 2);
         assertEq(cursor, 2);
-        assertEq(addressesHash, _hashFrom(list, 0));
+        assertEq(actionsHash, _hashFromAdd(list, 0));
         assertEq(remainingHash, bytes32(0));
     }
 
@@ -173,41 +175,27 @@ contract BlacklistTest is CouncilFixture {
         uint256 requestId = _approveAdd(list);
         uint256[] memory hints = new uint256[](1);
 
-        vm.expectRevert("No positive ruling");
-        council.remove(requestId, list, hints, bytes32(0));
-    }
-
-    function test_RemoveApprovalCannotBeUsedToAdd() public {
-        _blacklist(addr1);
-        address[] memory list = _one(addr1);
-        uint256 requestId = _approveRemove(list);
-        uint256[] memory hints = new uint256[](1);
-
-        vm.expectRevert("No positive ruling");
-        council.add(requestId, list, hints, bytes32(0));
+        vm.expectRevert("Chunk mismatch");
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0));
     }
 
     // ---------------------------------------------------- Chunk verification
 
     function test_CannotExecuteEmptyChunk() public {
         uint256 requestId = _approveAdd(_one(addr1));
-        address[] memory empty = new address[](0);
-        uint256[] memory noHints = new uint256[](0);
-        bytes32 whole = _hashFrom(_one(addr1), 0);
+        bytes32 whole = _hashFromAdd(_one(addr1), 0);
 
         vm.expectRevert("Empty chunk");
-        council.add(requestId, empty, noHints, whole);
+        council.executeRequest(requestId, new IDisputes.Action[](0), whole);
     }
 
-    function test_CannotExecuteChunkWithMismatchedHints() public {
+    function test_CannotExecuteChunkThatDoesNotMatchRequestCommitment() public {
         address[] memory list = _two(addr1, addr2);
         uint256 requestId = _approveAdd(list);
         uint256[] memory hints = new uint256[](1);
 
-        vm.expectRevert("Length mismatch");
-        council.add(requestId, list, hints, bytes32(0));
-        vm.expectRevert("Length mismatch");
-        council.remove(requestId, list, hints, bytes32(0));
+        vm.expectRevert("Chunk mismatch");
+        council.executeRequest(requestId, _items(_one(addr1), hints, IDisputes.ActionType.Add), bytes32(0));
     }
 
     function test_CannotExecuteWrongAddress() public {
@@ -217,7 +205,7 @@ contract BlacklistTest is CouncilFixture {
         uint256[] memory hints = new uint256[](2);
 
         vm.expectRevert("Chunk mismatch");
-        council.add(requestId, wrong, hints, bytes32(0));
+        council.executeRequest(requestId, _items(wrong, hints, IDisputes.ActionType.Add), bytes32(0));
         assertFalse(council.isBlacklisted(addr1));
     }
 
@@ -228,7 +216,7 @@ contract BlacklistTest is CouncilFixture {
         uint256[] memory hints = new uint256[](2);
 
         vm.expectRevert("Chunk mismatch");
-        council.add(requestId, swapped, hints, bytes32(0));
+        council.executeRequest(requestId, _items(swapped, hints, IDisputes.ActionType.Add), bytes32(0));
     }
 
     function test_CannotExecuteWrongFirstChunkOfLongerRequest() public {
@@ -239,7 +227,7 @@ contract BlacklistTest is CouncilFixture {
         uint256[] memory hints = new uint256[](2);
 
         vm.expectRevert("Chunk mismatch");
-        council.add(requestId, wrong, hints, _hashFrom(list, 2));
+        council.executeRequest(requestId, _items(wrong, hints, IDisputes.ActionType.Add), _hashFromAdd(list, 2));
         assertFalse(council.isBlacklisted(addr1));
     }
 
@@ -250,7 +238,7 @@ contract BlacklistTest is CouncilFixture {
         uint256[] memory hints = new uint256[](2);
 
         vm.expectRevert("Chunk mismatch");
-        council.add(requestId, chunk, hints, bytes32(uint256(1)));
+        council.executeRequest(requestId, _items(chunk, hints, IDisputes.ActionType.Add), bytes32(uint256(1)));
     }
 
     function test_CannotExecuteExtraAddressesBeyondTheList() public {
@@ -263,7 +251,7 @@ contract BlacklistTest is CouncilFixture {
         uint256[] memory hints = new uint256[](3);
 
         vm.expectRevert("Chunk exceeds request");
-        council.add(requestId, extra, hints, bytes32(0));
+        council.executeRequest(requestId, _items(extra, hints, IDisputes.ActionType.Add), bytes32(0));
     }
 
     function test_LastChunkCannotCarryRemainingHash() public {
@@ -272,7 +260,7 @@ contract BlacklistTest is CouncilFixture {
         uint256[] memory hints = new uint256[](2);
 
         vm.expectRevert("Chunk mismatch");
-        council.add(requestId, list, hints, bytes32(uint256(1)));
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(uint256(1)));
     }
 
     function test_ChunkMustStartAtCursor() public {
@@ -286,13 +274,13 @@ contract BlacklistTest is CouncilFixture {
         address[] memory ahead = _slice(list, 3, 4);
         uint256[] memory hints2 = new uint256[](2);
         uint256[] memory hints1 = new uint256[](1);
-        bytes32 afterFirst = _hashFrom(list, 2);
+        bytes32 afterFirst = _hashFromAdd(list, 2);
         bytes32 end = bytes32(0);
 
         vm.expectRevert("Chunk mismatch");
-        council.add(requestId, replay, hints2, afterFirst);
+        council.executeRequest(requestId, _items(replay, hints2, IDisputes.ActionType.Add), afterFirst);
         vm.expectRevert("Chunk mismatch");
-        council.add(requestId, ahead, hints1, end);
+        council.executeRequest(requestId, _items(ahead, hints1, IDisputes.ActionType.Add), end);
     }
 
     function test_PartialExecutionKeepsRequestApproved() public {
@@ -313,7 +301,7 @@ contract BlacklistTest is CouncilFixture {
         badHints[1] = 5; // addr2 has predecessor leaf 1, index 5 does not exist
 
         vm.expectRevert();
-        council.add(requestId, list, badHints, bytes32(0));
+        council.executeRequest(requestId, _items(list, badHints, IDisputes.ActionType.Add), bytes32(0));
 
         assertEq(_cursor(requestId), 0);
         _executeAdd(requestId, list);

@@ -5,6 +5,7 @@ import {Vm} from "forge-std/Vm.sol";
 import {LeanIMTPlus, LeanIMTPlusProof} from "@zk-kit/lean-imt-plus/LeanIMTPlus.sol";
 import {PoseidonT4} from "poseidon-solidity/PoseidonT4.sol";
 import {IBlacklist} from "src/blacklist/IBlacklist.sol";
+import {IDisputes} from "src/disputes/IDisputes.sol";
 import {CouncilFixture} from "./CouncilFixture.sol";
 
 /// @title RootHistoryTest
@@ -305,7 +306,7 @@ contract RootHistoryTest is CouncilFixture {
         uint256[] memory hints = new uint256[](1);
         hints[0] = council.getBlacklistSize(); // previous leaf, appended in ascending order
         uint256 before = gasleft();
-        council.add(requestId, list, hints, bytes32(0));
+        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
         used = before - gasleft();
         emit log_named_uint("gas of a 1-address add with a full root ring", used);
     }
