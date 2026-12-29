@@ -98,6 +98,8 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
 
         request.status = RequestStatus.Pending;
         request.requester = msg.sender;
+        // casting to 'uint32' is safe because the max number of actions is 9
+        // forge-lint: disable-next-line(unsafe-typecast)
         request.count = uint32(count);
         request.actionsHash = hashChain;
         request.remainingHash = hashChain;
@@ -129,6 +131,8 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         require(chunk.length <= request.count - request.cursor, "Chunk exceeds request");
         require(_foldChunk(chunk, remainingHash) == request.remainingHash, "Chunk mismatch");
 
+        // casting to 'uint32' is safe because the max number of actions in a chunk is 9
+        // forge-lint: disable-next-line(unsafe-typecast)
         request.cursor += uint32(chunk.length);
         request.remainingHash = remainingHash;
 
@@ -155,7 +159,9 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
             ActionType actionType = actions[i - 1].actionType;
             address addr = actions[i - 1].addr;
 
+            // forge-lint: disable-next-line(require-revert-in-loop)
             require(actionType == ActionType.Add || actionType == ActionType.Remove, "Invalid action type");
+            // forge-lint: disable-next-line(require-revert-in-loop)
             require(i == 1 || actions[i - 2].addr < addr, "Addresses not strictly ascending");
 
             accumulator = keccak256(abi.encode(addr, actionType, accumulator));
@@ -194,6 +200,7 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         require(b.length > 0, "Empty evidence");
 
         for (uint256 i = 0; i < b.length; i++) {
+            // forge-lint: disable-next-line(require-revert-in-loop)
             require(b[i] >= 0x20 && b[i] != 0x22 && b[i] != 0x5c, "Invalid evidence URI");
         }
     }

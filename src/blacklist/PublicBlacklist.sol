@@ -11,8 +11,8 @@ abstract contract PublicBlacklist is IBlacklist {
     /// @notice Adds an address to the blacklist.
     /// @param addr The address to be added.
     function _add(address addr) internal {
+        // forge-lint: disable-next-line(require-revert-in-loop)
         require(addr != address(0), "Cannot blacklist zero address");
-        require(!isBlacklisted[addr], "Already blacklisted");
 
         isBlacklisted[addr] = true;
 
@@ -23,8 +23,6 @@ abstract contract PublicBlacklist is IBlacklist {
     /// @notice Removes an address from the blacklist.
     /// @param addr The address to be removed.
     function _remove(address addr) internal {
-        require(isBlacklisted[addr], "Not blacklisted");
-
         isBlacklisted[addr] = false;
 
         // forge-lint: disable-next-line(reentrancy-events)

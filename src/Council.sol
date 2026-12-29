@@ -38,6 +38,7 @@ contract Council is PublicBlacklist, PrivateBlacklist, KlerosDisputes {
             } else if (chunk[i].actionType == ActionType.Remove) {
                 _removeOne(requestId, chunk[i].addr, chunk[i].requiredIndex);
             } else {
+                // forge-lint: disable-next-line(require-revert-in-loop)
                 revert("Invalid action type");
             }
         }
