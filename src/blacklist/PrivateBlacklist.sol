@@ -31,16 +31,17 @@ abstract contract PrivateBlacklist is IBlacklist {
     uint8 private recordedRoots; // saturates at ROOT_RING_SIZE
 
     /// @dev Tree update only. Call `_recordRoot` once after all the updates of a transaction.
+    /// forge-lint: disable-next-item(calls-loop)
     function _add(address addr, uint256 lowLeafIndex) internal {
         uint256 value = uint256(uint160(addr));
-
-        tree.insert(value, lowLeafIndex);
+        uint256 leafIndex = tree.insert(value, lowLeafIndex);
 
         // forge-lint: disable-next-line(reentrancy-events)
-        emit LeafInserted(tree.indexOf(value), tree.root());
+        emit LeafInserted(leafIndex, tree.root());
     }
 
     /// @dev Tree update only. Call `_recordRoot` once after all the updates of a transaction.
+    /// forge-lint: disable-next-item(calls-loop)
     function _remove(address addr, uint256 predecessorIndex) internal {
         uint256 value = uint256(uint160(addr));
 
@@ -59,12 +60,18 @@ abstract contract PrivateBlacklist is IBlacklist {
         uint256 oldRoot = _currentRoot();
         if (newRoot == 0 || newRoot == oldRoot) return;
 
-        uint256 slot;
+        uint256 slot = 0;
         if (recordedRoots > 0) {
+            // casting to 'uint64' is safe because block timestamps fit in uint64 in production.
+            // forge-lint: disable-next-line(unsafe-typecast)
             rootRing[currentSlot].supersededAt = uint64(block.timestamp);
             slot = (currentSlot + 1) % ROOT_RING_SIZE;
         }
+        // casting to 'uint64' is safe because block timestamps fit in uint64 in production.
+        // forge-lint: disable-next-line(unsafe-typecast)
         rootRing[slot] = RootRecord(newRoot, uint64(block.timestamp), 0);
+        // casting to 'uint8' is safe because `slot` is modulo ROOT_RING_SIZE (3), so it is always 0..2.
+        // forge-lint: disable-next-line(unsafe-typecast)
         currentSlot = uint8(slot);
         if (recordedRoots < ROOT_RING_SIZE) recordedRoots++;
 
@@ -136,6 +143,7 @@ abstract contract PrivateBlacklist is IBlacklist {
             if (record.supersededAt == 0) return true;
             // maxStaleness 0 means current root only, even within the block that superseded the root.
             // supersededAt <= block.timestamp always, so the subtraction cannot underflow.
+            // forge-lint: disable-next-line(block-timestamp)
             if (maxStaleness != 0 && block.timestamp - record.supersededAt <= maxStaleness) return true;
         }
         return false;
