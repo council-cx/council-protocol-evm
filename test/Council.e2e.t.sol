@@ -47,7 +47,7 @@ contract CouncilE2ETest is CouncilFixture {
         _executeAddChunk(requestId, list, 3, 4);
         assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Approved));
 
-        executor = owner;
+        executor = addr1;
         _executeAddChunk(requestId, list, 4, 7);
 
         assertEq(uint256(_status(requestId)), uint256(IDisputes.RequestStatus.Executed));
@@ -145,15 +145,6 @@ contract CouncilE2ETest is CouncilFixture {
 
         assertEq(address(arbitrator).balance, cost * 2);
         assertEq(address(council).balance, 0);
-    }
-
-    function test_E2E_GovernanceChangeAppliesToNextRequest() public {
-        vm.prank(owner);
-        council.setArbitratorExtraData(hex"abcd");
-
-        _requestAdd(_one(addr1));
-
-        assertEq(arbitrator.lastExtraData(), hex"abcd");
     }
 
     function test_E2E_GasOfNineAddressesInTwoChunks() public {

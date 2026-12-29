@@ -47,3 +47,25 @@ This project requires access to both the public codebase (`council-protocol-evm`
 - Use clear naming and short helper functions
 - Add comments only when logic is non-obvious
 - Use the clean-code-review skill for Claude (it is installed in the repository)
+
+# Foundry Documentation
+When working on anything related to Foundry (Forge, Cast, Anvil, Chisel, Solidity testing, deployment, scripting, or configuration):
+
+1. Always consult the `foundry-docs` MCP server before implementing or modifying code.
+2. Use the official Foundry documentation as the source of truth.
+3. Verify CLI commands, flags, configuration options, Solidity testing APIs, cheatcodes, deployment workflows, and scripting interfaces against the documentation.
+4. Prefer current Foundry documentation and APIs over outdated examples or assumptions.
+5. If documentation is unavailable, explicitly state that instead of inventing information.
+6. Include relevant documentation references in your explanations.
+7. Follow the project's existing `foundry.toml` configuration and conventions unless explicitly instructed otherwise.
+
+
+# Kleros Documentation
+When working on anything related to Kleros:
+
+1. Always consult the `kleros-docs` MCP server before implementing or modifying code.
+2. Use the official Kleros documentation as the source of truth.
+3. Verify contract interfaces, function signatures, events, parameters, and deployment addresses against the documentation.
+4. Prefer the documentation for the protocol version V2.
+5. If documentation is unavailable, explicitly state that instead of inventing information.
+6. Include relevant documentation references in your explanations.

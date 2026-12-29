@@ -7,8 +7,7 @@ import {IDisputes} from "src/disputes/IDisputes.sol";
 import {MockArbitrator, MockEvidenceModule} from "./mocks/MockKleros.sol";
 
 /// @notice Shared deployment and helpers for the Council test suites.
-/// @dev The private tree is not readable, so the fixture mirrors its physical leaf layout (sentinel at 0, one slot
-/// per insert, tombstones on removal) to compute the index hints `add` / `remove` need.
+/// @dev The private tree is not readable, so we mirror its physical leaf layout (sentinel at 0, one slot per insert, tombstones on removal)
 abstract contract CouncilFixture is Test {
     uint256 internal constant REFUSE = 0;
     uint256 internal constant ACCEPT = 1;
@@ -21,10 +20,9 @@ abstract contract CouncilFixture is Test {
     Council public council;
     MockArbitrator public arbitrator;
     MockEvidenceModule public evidenceModule;
-    address public owner = address(0x1);
+
     address public requester = address(0x2);
     address public stranger = address(0x999);
-    // Use addresses with predictable uint160 values for testing
     address public addr1 = address(0x0000000000000000000000000000000000000100);
     address public addr2 = address(0x0000000000000000000000000000000000000200);
     address public addr3 = address(0x0000000000000000000000000000000000000300);
@@ -36,12 +34,7 @@ abstract contract CouncilFixture is Test {
         arbitrator = new MockArbitrator();
         evidenceModule = new MockEvidenceModule();
         council = new Council(
-            owner,
-            arbitrator,
-            evidenceModule,
-            abi.encode(uint256(1), uint256(3), uint256(1)),
-            ADD_TEMPLATE,
-            REMOVE_TEMPLATE
+            arbitrator, evidenceModule, abi.encode(uint256(1), uint256(3), uint256(1)), ADD_TEMPLATE, REMOVE_TEMPLATE
         );
         cost = arbitrator.COST();
         vm.deal(requester, 10 ether);

@@ -55,7 +55,26 @@ If jurors reject the request, or refuse to rule, the request is marked rejected.
 Removal works the same way as addition, with the roles reversed. The owner of a flagged address submits counter-evidence, jurors decide, and an approved removal takes the address off both views of the list. In the private tree the entry is blanked rather than deleted. Roots recorded before the removal stay acceptable only while they are among the last 3 and within the verifier's own staleness tolerance.
 
 
-## 4. Proof of innocence
+### Execution order and chunking
+
+Approved requests needs to be executed in sequential order. Each request carries a list of addresses to be added or removed. In order to optimize for gas cost, we can execute a request in chunks. The addresses' list is stored in the evidence files and only a hash chain is stored on-chain to ensure the request list integrity.
+
+Assume request #7 was approved for this exact sorted list `[A, B, C, D]` with hash chain:
+```javascript
+h4 = 0x00...
+h3 = keccak256(abi.encode(D, h4))
+h2 = keccak256(abi.encode(C, h3))
+h1 = keccak256(abi.encode(B, h2))
+h0 = keccak256(abi.encode(A, h1)) ← stored as request.remainingHash
+```
+
+| Tx | Full request | Chunked |
+|---|---|---|
+| Tx1 | **Inputs:** <br>`chunk = [A, B, C, D]`<br>`remainingHash = 0x00...`<br><br>**Check:** <br>`_foldChunk([A,B,C,D], 0x00...) == h0` | **Inputs:** <br>`chunk = [A, B]`<br>`remainingHash = h2` <br>// (hash of tail `[C, D]`)<br><br>**Check:** `_foldChunk([A, B], h2) == h0` |
+| Tx2 |  | **Inputs:** <br>`chunk = [C, D]`<br>`remainingHash = 0x00...`<br><br>**Check:** `_foldChunk([C,D], 0x00...) == h2` |
+
+
+## 3. Proof of innocence
 
 A user downloads the merkle tree of blacklisted addresses and generates a proof on their own device that says "my address is not in this tree", without revealing the address. The proof is checked by a verifier, either onchain or by a service, before whatever comes next in the integrator's flow (for example, joining a privacy pool). The design aims for fast client-side proving to preserve the individual user's privacy.
 

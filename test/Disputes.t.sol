@@ -221,11 +221,13 @@ contract DisputesTest is CouncilFixture {
         assertEq(council.requestCount(), 0);
     }
 
-    function testFuzz_CannotRequestListWithAnOrderViolation(uint256 seed, uint256 n, uint256 at) public {
+    function testFuzz_CannotRequestListWithAnOrderViolation(uint256 seed, uint256 n, uint256 position) public {
         address[] memory list = _sortedList(seed, n);
         vm.assume(list.length >= 2);
-        at = bound(at, 1, list.length - 1);
-        list[at] = list[at - 1]; // duplicate of its predecessor breaks strict ascent
+        position = bound(position, 1, list.length - 1);
+
+        // duplicating the predecessor value breaks strict ascent
+        list[position] = list[position - 1];
 
         vm.prank(requester);
         vm.expectRevert("Addresses not strictly ascending");
@@ -335,27 +337,5 @@ contract DisputesTest is CouncilFixture {
 
         vm.expectRevert("Ruling out of bounds");
         arbitrator.giveRuling(disputeID, ruling);
-    }
-
-    // ----------------------------------------------------------- Governance
-
-    function test_OwnerCanUpdateExtraDataAndTemplates() public {
-        vm.startPrank(owner);
-        council.setArbitratorExtraData(hex"1234");
-        council.setTemplateIds(11, 12);
-        vm.stopPrank();
-
-        assertEq(council.arbitratorExtraData(), hex"1234");
-        assertEq(council.addTemplateId(), 11);
-        assertEq(council.removeTemplateId(), 12);
-    }
-
-    function test_OnlyOwnerCanUpdateGovernance() public {
-        vm.startPrank(stranger);
-        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
-        council.setArbitratorExtraData(hex"1234");
-        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
-        council.setTemplateIds(1, 2);
-        vm.stopPrank();
     }
 }

@@ -206,12 +206,7 @@ regardless of how many addresses it holds.
 
 ### Dispute templates (off-chain step, needs updating)
 Register one template per action in `DisputeTemplateRegistry.setDisputeTemplate(tag, data, mappings)` and pass the returned IDs
-to the constructor (`addTemplateId`, `removeTemplateId`; owner can update with `setTemplateIds`). The templates are registered
-off-chain and are **not** part of this repository.
-
-**The old templates break with this change.** They read a single address through `disputeToAddress(disputeID)` and the old
-`RequestCreated(addr, ...)`; both are gone. New templates must be registered and the template ids updated with `setTemplateIds`
-(existing disputes keep the template they were created with). The data the template must resolve for each dispute:
+to the constructor (`addTemplateId`, `removeTemplateId`). The templates are registered off-chain and are **not** part of this repository. The data the template must resolve for each dispute:
 
 | Field | Source |
 |---|---|
@@ -237,12 +232,7 @@ tolerance. `verifyProofAgainstHistoricalRoot(proof, root, maxStaleness)` require
 
 ### Access control
 `add`/`remove` are permissionless: anyone can execute them, but only for a request that jurors approved, and only with the exact
-addresses and order that were committed. The ruling is the authorization, and its effect is fixed. This removes the owner as a
-liveness dependency. The owner keeps only the governance setters below.
-
-### Owner powers
-Owner can change `arbitratorExtraData` (court / jurors / dispute kit) and the template IDs; this only affects future disputes.
-`arbitrator` and `evidenceModule` are immutable because changing the arbitrator would strand disputes in flight.
+addresses and order that were committed. The ruling is the authorization, and its effect is fixed. This removes the owner as a liveness dependency.
 
 ## 3. Known limits
 - A dispute that never reaches a ruling leaves the request `Pending`. Kleros allows anyone to push periods forward and call
@@ -257,7 +247,7 @@ Owner can change `arbitratorExtraData` (court / jurors / dispute kit) and the te
 - Kleros-gated deployment is Arbitrum only until Kleros V2 is deployed on Ethereum mainnet (planned, see above).
 
 ## 4. Deploying
-`script/DeployCouncil.s.sol` env vars: `COUNCIL_OWNER`, `KLEROS_CORE`, `KLEROS_EVIDENCE_MODULE`, `KLEROS_COURT_ID`,
+`script/DeployCouncil.s.sol` env vars: `KLEROS_CORE`, `KLEROS_EVIDENCE_MODULE`, `KLEROS_COURT_ID`,
 `KLEROS_MIN_JURORS`, `KLEROS_DISPUTE_KIT_ID`, `ADD_TEMPLATE_ID`, `REMOVE_TEMPLATE_ID`.
 Then ask Kleros to whitelist the Council address if the arbitrable whitelist is enabled.
 
