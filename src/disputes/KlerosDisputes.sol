@@ -13,7 +13,6 @@ import {IEvidenceModule} from "./IEvidenceModule.sol";
 abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
     // 1 = accept the request, 2 = reject it. 0 = refused to rule
     uint256 public constant NUMBER_OF_CHOICES = 2;
-    uint256 public constant RULING_ACCEPT = 1;
     uint256 public constant MAX_ADDRESSES_PER_REQUEST = 9;
 
     IArbitratorV2 public immutable arbitrator;
@@ -57,7 +56,7 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         Request storage request = requests[disputeToRequestId[_disputeID]];
         require(request.status == RequestStatus.Pending && request.disputeID == _disputeID, "No pending dispute");
 
-        if (_ruling == RULING_ACCEPT) {
+        if (_ruling == uint256(IDisputes.DisputeRuling.Accept)) {
             request.status = RequestStatus.Approved;
             approvedCount = approvedCount + 1;
             request.approvalSeq = approvedCount;

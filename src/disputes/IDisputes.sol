@@ -6,6 +6,12 @@ pragma solidity ^0.8.13;
 /// Closed requests (Rejected, Executed) are permanent records and can never be reopened or modified.
 /// Approved requests are executed strictly one after another, in the order of their final rulings.
 interface IDisputes {
+    enum DisputeRuling {
+        RefuseToArbitrate,
+        Accept,
+        Reject
+    }
+
     enum ActionType {
         None,
         Add,
@@ -13,11 +19,16 @@ interface IDisputes {
     }
 
     enum RequestStatus {
+        /// @param None default value, no request exists
         None,
-        Pending, // dispute open, no final ruling yet
-        Approved, // jurors ruled in favour; waiting for its turn of execution
-        Rejected, // jurors rejected or refused to rule. Final
-        Executed // every address of the set has been processed. Final
+        /// @param Pending dispute open, no final ruling yet
+        Pending,
+        /// @param Approved jurors ruled in favour; waiting for its turn of execution
+        Approved,
+        /// @param Rejected jurors rejected or refused to rule. Final
+        Rejected,
+        /// @param Executed every address of the set has been processed. Final
+        Executed
     }
 
     struct Action {
@@ -28,13 +39,20 @@ interface IDisputes {
 
     struct Request {
         RequestStatus status;
+        /// @param requester The address that initiated the request
         address requester;
-        uint64 approvalSeq; // position in the execution queue: set by an accepting ruling, 0 if never approved
-        uint32 count; // number of action items in the request
-        uint32 cursor; // number of action items already executed
-        uint256 disputeID; // arbitrator-side dispute ID (0 is a valid ID, so check `status` for existence)
-        bytes32 actionsHash; // commitment to the full ordered action list
-        bytes32 remainingHash; // commitment to list[cursor:]; bytes32(0) once everything is executed
+        /// @param approvalSeq The position in the execution queue; set by an accepting ruling, 0 if never approved
+        uint64 approvalSeq;
+        /// @param count The total number of action items in the request
+        uint32 count;
+        /// @param cursor The number of action items already executed
+        uint32 cursor;
+        /// @param disputeID arbitrator-side dispute ID (0 is a valid ID, so check `status` for existence)
+        uint256 disputeID;
+        /// @param actionsHash Commitment to the full ordered action list
+        bytes32 actionsHash;
+        /// @param remainingHash commitment to list[cursor:]; bytes32(0) once everything is executed
+        bytes32 remainingHash;
     }
 
     event RequestCreated(

@@ -31,7 +31,7 @@ contract CouncilE2ETest is CouncilFixture {
         uint256 addId = _requestAdd(list);
         assertFalse(council.isBlacklisted(addr1)); // request alone does not update
 
-        _rule(addId, ACCEPT);
+        _rule(addId, IDisputes.DisputeRuling.Accept);
         assertFalse(council.isBlacklisted(addr1)); // ruling alone does not update
 
         executor = stranger;
@@ -46,7 +46,7 @@ contract CouncilE2ETest is CouncilFixture {
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
 
         uint256 removeId = _requestRemove(list);
-        _rule(removeId, ACCEPT);
+        _rule(removeId, IDisputes.DisputeRuling.Accept);
 
         executor = stranger;
         _executeRemove(removeId, list);
@@ -92,7 +92,7 @@ contract CouncilE2ETest is CouncilFixture {
     function test_E2E_RejectedRequestLeavesRecordAndSameSetCanBeRequestedAnew() public {
         address[] memory list = _createList(addr1, addr2);
         uint256 first = _requestAdd(list);
-        _rule(first, REJECT);
+        _rule(first, IDisputes.DisputeRuling.Reject);
 
         uint256 second = _blacklistAll(list);
 
@@ -110,7 +110,7 @@ contract CouncilE2ETest is CouncilFixture {
         _blacklistAll(list);
 
         uint256 removeId = _requestRemove(list);
-        _rule(removeId, REJECT);
+        _rule(removeId, IDisputes.DisputeRuling.Reject);
 
         (IDisputes.RequestStatus statusOfRejectedRemove,,,,,,,) = council.requests(removeId);
 
@@ -124,9 +124,9 @@ contract CouncilE2ETest is CouncilFixture {
         uint256 request2 = _requestAdd(_createList(addr2));
         uint256 request3 = _requestAdd(_createList(addr3));
 
-        _rule(request2, ACCEPT);
-        _rule(request1, REJECT);
-        _rule(request3, ACCEPT);
+        _rule(request2, IDisputes.DisputeRuling.Accept);
+        _rule(request1, IDisputes.DisputeRuling.Reject);
+        _rule(request3, IDisputes.DisputeRuling.Accept);
 
         _executeAdd(request2, _createList(addr2));
         _executeAdd(request3, _createList(addr3));

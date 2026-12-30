@@ -218,7 +218,7 @@ contract DisputesTest is CouncilFixture {
 
     function test_AcceptRulingApprovesWholeRequest() public {
         uint256 requestId = _requestAdd(_createList(addr1, addr2));
-        _rule(requestId, ACCEPT);
+        _rule(requestId, IDisputes.DisputeRuling.Accept);
 
         (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Approved));
@@ -228,7 +228,7 @@ contract DisputesTest is CouncilFixture {
         address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _requestAdd(list);
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
-        _rule(requestId, REJECT);
+        _rule(requestId, IDisputes.DisputeRuling.Reject);
 
         (IDisputes.RequestStatus status,,, uint32 count,, uint256 keptDisputeID, bytes32 actionsHash,) =
             council.requests(requestId);
@@ -243,7 +243,7 @@ contract DisputesTest is CouncilFixture {
 
     function test_RefusedToRuleEndsRejected() public {
         uint256 requestId = _requestAdd(_createList(addr1));
-        _rule(requestId, REFUSE);
+        _rule(requestId, IDisputes.DisputeRuling.RefuseToArbitrate);
 
         (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Rejected));
@@ -252,7 +252,7 @@ contract DisputesTest is CouncilFixture {
     function test_RejectedAddressesCanBeRequestedAgainAsNewId() public {
         address[] memory list = _createList(addr1, addr2);
         uint256 first = _requestAdd(list);
-        _rule(first, REJECT);
+        _rule(first, IDisputes.DisputeRuling.Reject);
 
         uint256 second = _requestAdd(list);
 
@@ -269,8 +269,8 @@ contract DisputesTest is CouncilFixture {
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectEmit(true, true, false, true, address(council));
-        emit IArbitrableV2.Ruling(arbitrator, disputeID, ACCEPT);
-        arbitrator.giveRuling(disputeID, ACCEPT);
+        emit IArbitrableV2.Ruling(arbitrator, disputeID, uint256(IDisputes.DisputeRuling.Accept));
+        arbitrator.giveRuling(disputeID, uint256(IDisputes.DisputeRuling.Accept));
     }
 
     function test_RuleOnlyByArbitrator() public {
@@ -279,22 +279,22 @@ contract DisputesTest is CouncilFixture {
 
         vm.prank(stranger);
         vm.expectRevert("Only arbitrator");
-        council.rule(disputeID, ACCEPT);
+        council.rule(disputeID, uint256(IDisputes.DisputeRuling.Accept));
     }
 
     function test_RuleRevertsOnUnknownDispute() public {
         vm.prank(address(arbitrator));
         vm.expectRevert("No pending dispute");
-        council.rule(42, ACCEPT);
+        council.rule(42, uint256(IDisputes.DisputeRuling.Accept));
     }
 
     function test_RuleRevertsOnAlreadyRuledDispute() public {
         uint256 requestId = _requestAdd(_createList(addr1));
-        _rule(requestId, ACCEPT);
+        _rule(requestId, IDisputes.DisputeRuling.Accept);
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectRevert("No pending dispute");
-        arbitrator.giveRuling(disputeID, REJECT);
+        arbitrator.giveRuling(disputeID, uint256(IDisputes.DisputeRuling.Reject));
     }
 
     function test_RuleRevertsOutOfBounds() public {
@@ -302,7 +302,7 @@ contract DisputesTest is CouncilFixture {
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectRevert("Ruling out of bounds");
-        arbitrator.giveRuling(disputeID, 3);
+        arbitrator.giveRuling(disputeID, uint256(IDisputes.DisputeRuling.Reject) + 1);
     }
 
     function test_InvalidActionTypeIsRejectedOnCreate() public {
@@ -315,19 +315,20 @@ contract DisputesTest is CouncilFixture {
     }
 
     function testFuzz_OnlyAcceptRulingApproves(uint256 ruling) public {
-        ruling = bound(ruling, 0, 2);
+        ruling = bound(ruling, 0, uint256(IDisputes.DisputeRuling.Reject));
         uint256 requestId = _requestAdd(_createList(addr1));
-        _rule(requestId, ruling);
+        _rule(requestId, IDisputes.DisputeRuling(ruling));
 
-        IDisputes.RequestStatus expected =
-            ruling == ACCEPT ? IDisputes.RequestStatus.Approved : IDisputes.RequestStatus.Rejected;
+        IDisputes.RequestStatus expected = ruling == uint256(IDisputes.DisputeRuling.Accept)
+            ? IDisputes.RequestStatus.Approved
+            : IDisputes.RequestStatus.Rejected;
 
         (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
         assertEq(uint256(status), uint256(expected));
     }
 
     function testFuzz_RuleRevertsAboveChoices(uint256 ruling) public {
-        ruling = bound(ruling, 3, type(uint256).max);
+        ruling = bound(ruling, uint256(IDisputes.DisputeRuling.Reject) + 1, type(uint256).max);
         uint256 requestId = _requestAdd(_createList(addr1));
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 

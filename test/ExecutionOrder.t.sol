@@ -39,9 +39,9 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256 second = _requestAdd(_createList(addr2));
         uint256 third = _requestAdd(_createList(addr3));
 
-        _rule(second, ACCEPT);
-        _rule(third, ACCEPT);
-        _rule(first, ACCEPT);
+        _rule(second, IDisputes.DisputeRuling.Accept);
+        _rule(third, IDisputes.DisputeRuling.Accept);
+        _rule(first, IDisputes.DisputeRuling.Accept);
 
         assertEq(_seq(second), 1);
         assertEq(_seq(third), 2);
@@ -55,9 +55,9 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256 refused = _requestAdd(_createList(addr3));
         uint256 accepted = _requestAdd(_createList(address(0x400)));
 
-        _rule(rejected, REJECT);
-        _rule(refused, REFUSE);
-        _rule(accepted, ACCEPT);
+        _rule(rejected, IDisputes.DisputeRuling.Reject);
+        _rule(refused, IDisputes.DisputeRuling.RefuseToArbitrate);
+        _rule(accepted, IDisputes.DisputeRuling.Accept);
 
         assertEq(_seq(pending), 0);
         assertEq(_seq(rejected), 0);
@@ -105,8 +105,8 @@ contract ExecutionOrderTest is CouncilFixture {
         address[] memory b = _createList(addr2);
         uint256 idA = _requestAdd(a); // created first
         uint256 idB = _requestAdd(b);
-        _rule(idB, ACCEPT); // ruled first
-        _rule(idA, ACCEPT);
+        _rule(idB, IDisputes.DisputeRuling.Accept); // ruled first
+        _rule(idA, IDisputes.DisputeRuling.Accept);
 
         _tryAddOutOfOrder(idA);
         _executeAdd(idB, b);
@@ -117,8 +117,8 @@ contract ExecutionOrderTest is CouncilFixture {
     function test_RejectedRequestsDoNotBlock() public {
         uint256 rejected = _requestAdd(_createList(addr1));
         uint256 approved = _requestAdd(_createList(addr2));
-        _rule(rejected, REJECT);
-        _rule(approved, ACCEPT);
+        _rule(rejected, IDisputes.DisputeRuling.Reject);
+        _rule(approved, IDisputes.DisputeRuling.Accept);
 
         _executeAdd(approved, _createList(addr2));
 
@@ -215,9 +215,9 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256 idA = _requestAdd(a);
         uint256 idZ = _requestAdd(z);
 
-        _rule(idZ, ACCEPT);
+        _rule(idZ, IDisputes.DisputeRuling.Accept);
         _executeAdd(idZ, z);
-        _rule(idA, ACCEPT); // approved, not executed yet
+        _rule(idA, IDisputes.DisputeRuling.Accept); // approved, not executed yet
 
         uint256 idC = _approveRemove(_createList(X)); // X is listed, so the removal can be requested
         assertEq(_seq(idC), 3);
@@ -240,10 +240,10 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256 idA = _requestAdd(a); // created first
         uint256 idZ = _requestAdd(z);
 
-        _rule(idZ, ACCEPT);
+        _rule(idZ, IDisputes.DisputeRuling.Accept);
         _executeAdd(idZ, z);
         uint256 idC = _approveRemove(_createList(X));
-        _rule(idA, ACCEPT); // ruled after C
+        _rule(idA, IDisputes.DisputeRuling.Accept); // ruled after C
 
         _tryAddOutOfOrder(idA);
         _executeRemove(idC, _createList(X));
@@ -258,8 +258,8 @@ contract ExecutionOrderTest is CouncilFixture {
     function test_RequestConsumedIsEmittedInRulingOrder() public {
         uint256 first = _requestAdd(_createList(addr1));
         uint256 second = _requestAdd(_createList(addr2));
-        _rule(second, ACCEPT);
-        _rule(first, ACCEPT);
+        _rule(second, IDisputes.DisputeRuling.Accept);
+        _rule(first, IDisputes.DisputeRuling.Accept);
 
         vm.recordLogs();
         _executeAdd(second, _createList(addr2));
@@ -310,7 +310,7 @@ contract ExecutionOrderTest is CouncilFixture {
 
         uint256[] memory order = _permutation(seed, n);
         for (uint256 pos = 0; pos < n; pos++) {
-            _rule(ids[order[pos]], ACCEPT);
+            _rule(ids[order[pos]], IDisputes.DisputeRuling.Accept);
             assertEq(_seq(ids[order[pos]]), pos + 1);
         }
 

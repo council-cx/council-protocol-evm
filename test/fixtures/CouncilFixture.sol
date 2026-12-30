@@ -9,9 +9,6 @@ import {MockEvidenceModule} from "../mocks/MockEvidenceModule.sol";
 
 /// @notice Shared deployment and helpers for the Council test suites.
 abstract contract CouncilFixture is Test {
-    uint256 internal constant REFUSE = 0;
-    uint256 internal constant ACCEPT = 1;
-    uint256 internal constant REJECT = 2;
     uint256 internal constant REQUEST_TEMPLATE_ID = 7;
     string internal constant EVIDENCE = "/ipfs/QmWQV5ZFFhEJiW8Lm7ay2zLxC2XS4wx1b2W7FfdrLMyQQc";
 
@@ -148,12 +145,12 @@ abstract contract CouncilFixture is Test {
 
     function _approve(uint256 requestId) internal {
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
-        arbitrator.giveRuling(disputeID, ACCEPT);
+        arbitrator.giveRuling(disputeID, uint256(IDisputes.DisputeRuling.Accept));
     }
 
-    function _rule(uint256 requestId, uint256 ruling) internal {
+    function _rule(uint256 requestId, IDisputes.DisputeRuling ruling) internal {
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
-        arbitrator.giveRuling(disputeID, ruling);
+        arbitrator.giveRuling(disputeID, uint256(ruling));
     }
 
     function _approveAdd(address[] memory list) internal returns (uint256 requestId) {

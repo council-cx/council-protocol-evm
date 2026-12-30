@@ -102,8 +102,8 @@ contract PublicBlacklistTest is CouncilFixture {
         uint256 rejected = _requestAdd(list);
         uint256 refused = _requestAdd(list);
 
-        _rule(refused, REFUSE);
-        _rule(rejected, REJECT);
+        _rule(refused, IDisputes.DisputeRuling.RefuseToArbitrate);
+        _rule(rejected, IDisputes.DisputeRuling.Reject);
 
         vm.expectRevert("No positive ruling");
         council.executeRequest(rejected, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
