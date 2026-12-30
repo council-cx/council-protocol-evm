@@ -45,8 +45,8 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_RequestEmitsEvents() public {
-        _blacklistAll(_two(addr1, addr3));
-        address[] memory list = _two(addr1, addr3);
+        _blacklistAll(_createList(addr1, addr3));
+        address[] memory list = _createList(addr1, addr3);
         uint256 disputeID = arbitrator.nextDisputeID();
         bytes32 listHash = _hashFromRemove(list, 0);
 
@@ -62,7 +62,7 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_EvidenceJsonCarriesCountAndHashButNotTheList() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         vm.recordLogs();
         _requestAdd(list);
         Vm.Log[] memory logs = vm.getRecordedLogs();
@@ -85,8 +85,8 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_EachRequestGetsItsOwnIdAndDispute() public {
-        uint256 first = _requestAdd(_one(addr1));
-        uint256 second = _requestAdd(_one(addr2));
+        uint256 first = _requestAdd(_createList(addr1));
+        uint256 second = _requestAdd(_createList(addr2));
 
         assertEq(first, 1);
         assertEq(second, 2);
@@ -95,8 +95,8 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_OverlappingOpenRequestsAreAllowed() public {
-        uint256 first = _requestAdd(_two(addr1, addr2));
-        uint256 second = _requestAdd(_two(addr2, addr3));
+        uint256 first = _requestAdd(_createList(addr1, addr2));
+        uint256 second = _requestAdd(_createList(addr2, addr3));
 
         (IDisputes.RequestStatus statusFirst,,,,,,,) = council.requests(first);
         (IDisputes.RequestStatus statusSecond,,,,,,,) = council.requests(second);
@@ -149,40 +149,40 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_CannotRequestZeroAddress() public {
-        address[] memory list = _two(address(0), addr1);
+        address[] memory list = _createList(address(0), addr1);
         vm.prank(requester);
         vm.expectRevert("Zero address at start of the list");
         council.createRequest{value: cost}(_addActions(list), EVIDENCE);
 
-        list = _one(address(0));
+        list = _createList(address(0));
         vm.prank(requester);
         vm.expectRevert("Zero address at start of the list");
         council.createRequest{value: cost}(_removeActions(list), EVIDENCE);
     }
 
     function test_CannotRequestUnsortedList() public {
-        address[] memory list = _two(addr2, addr1);
+        address[] memory list = _createList(addr2, addr1);
         vm.prank(requester);
         vm.expectRevert("Addresses not strictly ascending");
         council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
     function test_CannotRequestDuplicateAddress() public {
-        address[] memory list = _two(addr1, addr1);
+        address[] memory list = _createList(addr1, addr1);
         vm.prank(requester);
         vm.expectRevert("Addresses not strictly ascending");
         council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
     function test_CannotRequestWithEmptyEvidence() public {
-        address[] memory list = _one(addr1);
+        address[] memory list = _createList(addr1);
         vm.prank(requester);
         vm.expectRevert("Empty evidence");
         council.createRequest{value: cost}(_addActions(list), "");
     }
 
     function test_CannotRequestWithUnsafeEvidence() public {
-        address[] memory list = _one(addr1);
+        address[] memory list = _createList(addr1);
         string[3] memory bad = ['/ipfs/Qm"x', "/ipfs/Qm\\x", "/ipfs/Qm\nx"];
         for (uint256 i = 0; i < bad.length; i++) {
             vm.prank(requester);
@@ -192,7 +192,7 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_CannotRequestWithoutFee() public {
-        address[] memory list = _one(addr1);
+        address[] memory list = _createList(addr1);
         uint256 lowFee = cost - 1;
         vm.prank(requester);
         vm.expectRevert("fee too low");
@@ -217,7 +217,7 @@ contract DisputesTest is CouncilFixture {
     // -------------------------------------------------------------- Rulings
 
     function test_AcceptRulingApprovesWholeRequest() public {
-        uint256 requestId = _requestAdd(_two(addr1, addr2));
+        uint256 requestId = _requestAdd(_createList(addr1, addr2));
         _rule(requestId, ACCEPT);
 
         (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
@@ -225,7 +225,7 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_RejectedRequestIsKeptAsRecordAndNothingChanges() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _requestAdd(list);
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
         _rule(requestId, REJECT);
@@ -242,7 +242,7 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_RefusedToRuleEndsRejected() public {
-        uint256 requestId = _requestAdd(_one(addr1));
+        uint256 requestId = _requestAdd(_createList(addr1));
         _rule(requestId, REFUSE);
 
         (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
@@ -250,7 +250,7 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_RejectedAddressesCanBeRequestedAgainAsNewId() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 first = _requestAdd(list);
         _rule(first, REJECT);
 
@@ -265,7 +265,7 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_RulingEmitsEvent() public {
-        uint256 requestId = _requestAdd(_one(addr1));
+        uint256 requestId = _requestAdd(_createList(addr1));
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectEmit(true, true, false, true, address(council));
@@ -274,7 +274,7 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_RuleOnlyByArbitrator() public {
-        uint256 requestId = _requestAdd(_one(addr1));
+        uint256 requestId = _requestAdd(_createList(addr1));
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.prank(stranger);
@@ -289,7 +289,7 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_RuleRevertsOnAlreadyRuledDispute() public {
-        uint256 requestId = _requestAdd(_one(addr1));
+        uint256 requestId = _requestAdd(_createList(addr1));
         _rule(requestId, ACCEPT);
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
@@ -298,7 +298,7 @@ contract DisputesTest is CouncilFixture {
     }
 
     function test_RuleRevertsOutOfBounds() public {
-        uint256 requestId = _requestAdd(_one(addr1));
+        uint256 requestId = _requestAdd(_createList(addr1));
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectRevert("Ruling out of bounds");
@@ -316,7 +316,7 @@ contract DisputesTest is CouncilFixture {
 
     function testFuzz_OnlyAcceptRulingApproves(uint256 ruling) public {
         ruling = bound(ruling, 0, 2);
-        uint256 requestId = _requestAdd(_one(addr1));
+        uint256 requestId = _requestAdd(_createList(addr1));
         _rule(requestId, ruling);
 
         IDisputes.RequestStatus expected =
@@ -328,7 +328,7 @@ contract DisputesTest is CouncilFixture {
 
     function testFuzz_RuleRevertsAboveChoices(uint256 ruling) public {
         ruling = bound(ruling, 3, type(uint256).max);
-        uint256 requestId = _requestAdd(_one(addr1));
+        uint256 requestId = _requestAdd(_createList(addr1));
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectRevert("Ruling out of bounds");

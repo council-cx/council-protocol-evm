@@ -42,12 +42,12 @@ abstract contract CouncilFixture is Test {
 
     // ------------------------------------------------------------- Lists
 
-    function _one(address addr) internal pure returns (address[] memory list) {
+    function _createList(address addr) internal pure returns (address[] memory list) {
         list = new address[](1);
         list[0] = addr;
     }
 
-    function _two(address a, address b) internal pure returns (address[] memory list) {
+    function _createList(address a, address b) internal pure returns (address[] memory list) {
         list = new address[](2);
         list[0] = a;
         list[1] = b;
@@ -228,12 +228,12 @@ abstract contract CouncilFixture is Test {
     }
 
     function _blacklist(address addr) internal returns (uint256) {
-        return _blacklistAll(_one(addr));
+        return _blacklistAll(_createList(addr));
     }
 
     function _unblacklist(address addr) internal returns (uint256 requestId) {
-        requestId = _approveRemove(_one(addr));
-        _executeRemove(requestId, _one(addr));
+        requestId = _approveRemove(_createList(addr));
+        _executeRemove(requestId, _createList(addr));
     }
 
     // ------------------------------------------------------- Tree mirror

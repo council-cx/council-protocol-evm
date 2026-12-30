@@ -17,10 +17,7 @@ contract CouncilE2ETest is CouncilFixture {
         uint256 requestId = _request(actions);
         _approve(requestId);
 
-        IDisputes.Action[] memory chunk = new IDisputes.Action[](2);
-        chunk[0] = IDisputes.Action({addr: addr1, requiredIndex: 0, actionType: IDisputes.ActionType.Remove});
-        chunk[1] = IDisputes.Action({addr: addr2, requiredIndex: 0, actionType: IDisputes.ActionType.Add});
-        council.executeRequest(requestId, chunk, bytes32(0));
+        council.executeRequest(requestId, actions, bytes32(0));
 
         assertFalse(council.isBlacklisted(addr1));
         assertTrue(council.isBlacklisted(addr2));
@@ -30,7 +27,7 @@ contract CouncilE2ETest is CouncilFixture {
     }
 
     function test_E2E_AddThenRemoveLifecycle() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 addId = _requestAdd(list);
         assertFalse(council.isBlacklisted(addr1));
 
@@ -90,7 +87,7 @@ contract CouncilE2ETest is CouncilFixture {
     }
 
     function test_E2E_RejectedRequestLeavesRecordAndSameSetCanBeRequestedAnew() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 first = _requestAdd(list);
         _rule(first, REJECT);
 
@@ -106,7 +103,7 @@ contract CouncilE2ETest is CouncilFixture {
     }
 
     function test_E2E_RejectedRemoveKeepsAddressesListed() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         _blacklistAll(list);
 
         uint256 removeId = _requestRemove(list);
@@ -120,16 +117,16 @@ contract CouncilE2ETest is CouncilFixture {
     }
 
     function test_E2E_ConcurrentDisputesResolveIndependently() public {
-        uint256 r1 = _requestAdd(_one(addr1));
-        uint256 r2 = _requestAdd(_one(addr2));
-        uint256 r3 = _requestAdd(_one(addr3));
+        uint256 r1 = _requestAdd(_createList(addr1));
+        uint256 r2 = _requestAdd(_createList(addr2));
+        uint256 r3 = _requestAdd(_createList(addr3));
 
         _rule(r2, ACCEPT);
         _rule(r1, REJECT);
         _rule(r3, ACCEPT);
 
-        _executeAdd(r2, _one(addr2));
-        _executeAdd(r3, _one(addr3));
+        _executeAdd(r2, _createList(addr2));
+        _executeAdd(r3, _createList(addr3));
 
         assertFalse(council.isBlacklisted(addr1));
         assertTrue(council.isBlacklisted(addr2));
@@ -167,7 +164,7 @@ contract CouncilE2ETest is CouncilFixture {
 
     function test_E2E_FeesAccumulateInArbitrator() public {
         _blacklist(addr1);
-        _approveRemove(_one(addr1));
+        _approveRemove(_createList(addr1));
 
         assertEq(address(arbitrator).balance, cost * 2);
         assertEq(address(council).balance, 0);

@@ -26,7 +26,7 @@ contract PrivateBlacklistTest is CouncilFixture {
     function test_RemoveSubsetKeepsOthersListed() public {
         _blacklistAll(_range(0x100, 0x100, 4));
 
-        address[] memory subset = _two(address(0x200), address(0x400));
+        address[] memory subset = _createList(address(0x200), address(0x400));
         _executeRemove(_approveRemove(subset), subset);
 
         assertTrue(council.isBlacklisted(addr1));
@@ -37,8 +37,8 @@ contract PrivateBlacklistTest is CouncilFixture {
     }
 
     function test_CannotExecuteEmptyChunk() public {
-        uint256 requestId = _approveAdd(_one(addr1));
-        bytes32 whole = _hashFromAdd(_one(addr1), 0);
+        uint256 requestId = _approveAdd(_createList(addr1));
+        bytes32 whole = _hashFromAdd(_createList(addr1), 0);
 
         vm.expectRevert("Empty chunk");
         council.executeRequest(requestId, new IDisputes.Action[](0), whole);
@@ -46,7 +46,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
     function test_CannotExecuteChunkWithWrongActionType() public {
         _blacklist(addr1);
-        address[] memory list = _one(addr2);
+        address[] memory list = _createList(addr2);
         uint256 requestId = _approveAdd(list);
         uint256[] memory hints = new uint256[](1);
 
@@ -55,18 +55,18 @@ contract PrivateBlacklistTest is CouncilFixture {
     }
 
     function test_CannotExecuteChunkThatDoesNotMatchRequestCommitment() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _approveAdd(list);
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert("Chunk mismatch");
-        council.executeRequest(requestId, _items(_one(addr1), hints, IDisputes.ActionType.Add), bytes32(0));
+        council.executeRequest(requestId, _items(_createList(addr1), hints, IDisputes.ActionType.Add), bytes32(0));
     }
 
     function test_CannotExecuteWrongAddress() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _approveAdd(list);
-        address[] memory wrong = _two(addr1, addr3);
+        address[] memory wrong = _createList(addr1, addr3);
         uint256[] memory hints = new uint256[](2);
 
         vm.expectRevert("Chunk mismatch");
@@ -75,9 +75,9 @@ contract PrivateBlacklistTest is CouncilFixture {
     }
 
     function test_CannotExecuteWrongOrder() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _approveAdd(list);
-        address[] memory swapped = _two(addr2, addr1);
+        address[] memory swapped = _createList(addr2, addr1);
         uint256[] memory hints = new uint256[](2);
 
         vm.expectRevert("Chunk mismatch");
@@ -88,7 +88,7 @@ contract PrivateBlacklistTest is CouncilFixture {
         // Each chunk is verified before it is applied, so an unapproved address never reaches the blacklist
         address[] memory list = _range(0x100, 0x100, 4);
         uint256 requestId = _approveAdd(list);
-        address[] memory wrong = _two(addr1, address(0x999));
+        address[] memory wrong = _createList(addr1, address(0x999));
         uint256[] memory hints = new uint256[](2);
 
         vm.expectRevert("Chunk mismatch");
@@ -107,7 +107,7 @@ contract PrivateBlacklistTest is CouncilFixture {
     }
 
     function test_CannotExecuteExtraAddressesBeyondTheList() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _approveAdd(list);
         address[] memory extra = new address[](3);
         extra[0] = addr1;
@@ -120,7 +120,7 @@ contract PrivateBlacklistTest is CouncilFixture {
     }
 
     function test_LastChunkCannotCarryRemainingHash() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _approveAdd(list);
         uint256[] memory hints = new uint256[](2);
 
@@ -165,7 +165,7 @@ contract PrivateBlacklistTest is CouncilFixture {
     }
 
     function test_WrongTreeHintRevertsAndKeepsRequestUsable() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _approveAdd(list);
         uint256[] memory badHints = new uint256[](2);
         badHints[1] = 5; // addr2 has predecessor leaf 1, index 5 does not exist
@@ -181,8 +181,8 @@ contract PrivateBlacklistTest is CouncilFixture {
     }
 
     function test_AddSkipsAddressListedByAnotherRequest() public {
-        address[] memory first = _two(addr1, addr2);
-        address[] memory second = _two(addr2, addr3);
+        address[] memory first = _createList(addr1, addr2);
+        address[] memory second = _createList(addr2, addr3);
         uint256 firstId = _approveAdd(first);
         uint256 secondId = _approveAdd(second); // allowed: nothing is listed yet
         _executeAdd(firstId, first);
@@ -198,15 +198,15 @@ contract PrivateBlacklistTest is CouncilFixture {
     }
 
     function test_RemoveSkipsAddressAlreadyRemoved() public {
-        address[] memory all = _two(addr1, addr2);
+        address[] memory all = _createList(addr1, addr2);
         _blacklistAll(all);
         uint256 firstId = _approveRemove(all);
-        uint256 secondId = _approveRemove(_one(addr2));
+        uint256 secondId = _approveRemove(_createList(addr2));
         _executeRemove(firstId, all);
 
         vm.expectEmit(true, true, false, false, address(council));
         emit IDisputes.AddressSkipped(secondId, addr2);
-        _executeRemove(secondId, _one(addr2));
+        _executeRemove(secondId, _createList(addr2));
 
         (IDisputes.RequestStatus status,,,,,,,) = council.requests(secondId);
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
@@ -214,7 +214,7 @@ contract PrivateBlacklistTest is CouncilFixture {
     }
 
     function test_FullySkippedRequestStillFinishes() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 firstId = _approveAdd(list);
         uint256 secondId = _approveAdd(list);
         _executeAdd(firstId, list);

@@ -134,7 +134,7 @@ contract RootHistoryTest is CouncilFixture {
     function test_RingKeepsTheLastThreeRootsOldestFirst() public {
         uint256[] memory roots = new uint256[](5);
         for (uint256 i = 0; i < 5; i++) {
-            roots[i] = _recordedRoots(_one(address(uint160(0x100 * (i + 1)))));
+            roots[i] = _recordedRoots(_createList(address(uint160(0x100 * (i + 1)))));
             uint256 expectedLength = i + 1 < 3 ? i + 1 : 3;
             assertEq(council.getRootHistory().length, expectedLength);
         }
@@ -236,7 +236,7 @@ contract RootHistoryTest is CouncilFixture {
     function test_RootUpdatedCarriesNewAndOldRoot() public {
         _blacklist(addr1);
         uint256 oldRoot = council.getRoot();
-        address[] memory list = _one(addr2);
+        address[] memory list = _createList(addr2);
         uint256 requestId = _approveAdd(list);
 
         vm.recordLogs();
@@ -261,7 +261,7 @@ contract RootHistoryTest is CouncilFixture {
     }
 
     function test_UnchangedRootIsNotRecordedAgain() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 firstId = _approveAdd(list);
         uint256 secondId = _approveAdd(list);
         _executeAdd(firstId, list);
@@ -281,7 +281,7 @@ contract RootHistoryTest is CouncilFixture {
     }
 
     function test_RemovalRecordsANewRoot() public {
-        _blacklistAll(_two(addr1, addr2));
+        _blacklistAll(_createList(addr1, addr2));
         uint256 beforeRemoval = council.getRoot();
         _unblacklist(addr2);
 
@@ -301,7 +301,7 @@ contract RootHistoryTest is CouncilFixture {
     }
 
     function _gasOfAdd(address addr) private returns (uint256 used) {
-        address[] memory list = _one(addr);
+        address[] memory list = _createList(addr);
         uint256 requestId = _approveAdd(list);
         uint256[] memory hints = new uint256[](1);
         hints[0] = council.getBlacklistSize(); // previous leaf, appended in ascending order

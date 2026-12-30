@@ -9,7 +9,7 @@ import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 /// @notice Tests focused on public blacklist state and execution gating.
 contract PublicBlacklistTest is CouncilFixture {
     function test_AnyoneCanExecuteAfterApproval() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _approveAdd(list);
 
         executor = stranger;
@@ -22,7 +22,7 @@ contract PublicBlacklistTest is CouncilFixture {
     }
 
     function test_AddEmitsBlacklistAndConsumedEvents() public {
-        uint256 requestId = _approveAdd(_one(addr1));
+        uint256 requestId = _approveAdd(_createList(addr1));
 
         vm.expectEmit(true, true, false, false, address(council));
         emit IDisputes.RequestConsumed(requestId);
@@ -30,7 +30,7 @@ contract PublicBlacklistTest is CouncilFixture {
         vm.expectEmit(true, false, false, false, address(council));
         emit IBlacklist.AddressBlacklisted(addr1);
 
-        _executeAdd(requestId, _one(addr1));
+        _executeAdd(requestId, _createList(addr1));
     }
 
     function test_RemoveClearsBlacklist() public {
@@ -43,14 +43,14 @@ contract PublicBlacklistTest is CouncilFixture {
 
     function test_RemoveEmitsUnblacklistAndConsumedEvents() public {
         _blacklist(addr1);
-        uint256 requestId = _approveRemove(_one(addr1));
+        uint256 requestId = _approveRemove(_createList(addr1));
 
         vm.expectEmit(true, true, false, false, address(council));
         emit IDisputes.RequestConsumed(requestId);
         vm.expectEmit(true, false, false, false, address(council));
         emit IBlacklist.AddressUnblacklisted(addr1);
 
-        _executeRemove(requestId, _one(addr1));
+        _executeRemove(requestId, _createList(addr1));
     }
 
     function test_RemovedAddressCanBeAddedAgainByNewRequest() public {
@@ -73,7 +73,7 @@ contract PublicBlacklistTest is CouncilFixture {
     }
 
     function test_StrangerCannotExecuteWithoutRuling() public {
-        address[] memory list = _one(addr1);
+        address[] memory list = _createList(addr1);
         uint256 requestId = _requestAdd(list);
         uint256[] memory hints = new uint256[](1);
 
@@ -88,7 +88,7 @@ contract PublicBlacklistTest is CouncilFixture {
     }
 
     function test_CannotExecutePendingRequest() public {
-        address[] memory list = _one(addr1);
+        address[] memory list = _createList(addr1);
         uint256 requestId = _requestAdd(list);
         uint256[] memory hints = new uint256[](1);
 
@@ -97,7 +97,7 @@ contract PublicBlacklistTest is CouncilFixture {
     }
 
     function test_CannotExecuteRejectedOrRefusedRequest() public {
-        address[] memory list = _one(addr1);
+        address[] memory list = _createList(addr1);
         uint256[] memory hints = new uint256[](1);
         uint256 rejected = _requestAdd(list);
         uint256 refused = _requestAdd(list);
@@ -114,7 +114,7 @@ contract PublicBlacklistTest is CouncilFixture {
     }
 
     function test_CannotReExecuteRequest() public {
-        address[] memory list = _one(addr1);
+        address[] memory list = _createList(addr1);
         // Creates an add request and execute it
         uint256 requestId = _blacklist(addr1);
         uint256[] memory hints = new uint256[](1);
@@ -127,7 +127,7 @@ contract PublicBlacklistTest is CouncilFixture {
     }
 
     function test_ExecutedRequestRecordIsKept() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _blacklistAll(list);
 
         (,, uint64 approvalSeq, uint32 count, uint32 cursor,, bytes32 actionsHash, bytes32 remainingHash) =

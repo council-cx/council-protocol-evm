@@ -22,7 +22,7 @@ contract ExecutionOrderTest is CouncilFixture {
     /// @dev Calls `executeRequest` with placeholder add items: only the queue check can make it revert this way.
     function _tryAddOutOfOrder(uint256 requestId) private {
         uint256[] memory hints = new uint256[](1);
-        IDisputes.Action[] memory chunk = _items(_one(addr1), hints, IDisputes.ActionType.Add);
+        IDisputes.Action[] memory chunk = _items(_createList(addr1), hints, IDisputes.ActionType.Add);
         vm.expectRevert("Out of order");
         council.executeRequest(requestId, chunk, bytes32(0));
     }
@@ -35,9 +35,9 @@ contract ExecutionOrderTest is CouncilFixture {
     }
 
     function test_ApprovalSeqIsAssignedInRulingOrderNotCreationOrder() public {
-        uint256 first = _requestAdd(_one(addr1));
-        uint256 second = _requestAdd(_one(addr2));
-        uint256 third = _requestAdd(_one(addr3));
+        uint256 first = _requestAdd(_createList(addr1));
+        uint256 second = _requestAdd(_createList(addr2));
+        uint256 third = _requestAdd(_createList(addr3));
 
         _rule(second, ACCEPT);
         _rule(third, ACCEPT);
@@ -50,10 +50,10 @@ contract ExecutionOrderTest is CouncilFixture {
     }
 
     function test_OnlyAcceptingRulingsTakeASequenceNumber() public {
-        uint256 pending = _requestAdd(_one(addr1));
-        uint256 rejected = _requestAdd(_one(addr2));
-        uint256 refused = _requestAdd(_one(addr3));
-        uint256 accepted = _requestAdd(_one(address(0x400)));
+        uint256 pending = _requestAdd(_createList(addr1));
+        uint256 rejected = _requestAdd(_createList(addr2));
+        uint256 refused = _requestAdd(_createList(addr3));
+        uint256 accepted = _requestAdd(_createList(address(0x400)));
 
         _rule(rejected, REJECT);
         _rule(refused, REFUSE);
@@ -69,8 +69,8 @@ contract ExecutionOrderTest is CouncilFixture {
     // -------------------------------------------------------------- Ordering
 
     function test_OutOfOrderExecutionRevertsUntilTheHeadFinishes() public {
-        address[] memory a = _one(addr1);
-        address[] memory b = _one(addr2);
+        address[] memory a = _createList(addr1);
+        address[] memory b = _createList(addr2);
         uint256 idA = _approveAdd(a);
         uint256 idB = _approveAdd(b);
 
@@ -86,23 +86,23 @@ contract ExecutionOrderTest is CouncilFixture {
     }
 
     function test_OutOfOrderRemoveReverts() public {
-        _blacklistAll(_two(addr1, addr2));
-        uint256 first = _approveRemove(_one(addr1));
-        uint256 second = _approveRemove(_one(addr2));
+        _blacklistAll(_createList(addr1, addr2));
+        uint256 first = _approveRemove(_createList(addr1));
+        uint256 second = _approveRemove(_createList(addr2));
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert("Out of order");
-        council.executeRequest(second, _items(_one(addr2), hints, IDisputes.ActionType.Remove), bytes32(0));
+        council.executeRequest(second, _items(_createList(addr2), hints, IDisputes.ActionType.Remove), bytes32(0));
 
-        _executeRemove(first, _one(addr1));
-        _executeRemove(second, _one(addr2));
+        _executeRemove(first, _createList(addr1));
+        _executeRemove(second, _createList(addr2));
         assertFalse(_isListed(addr1));
         assertFalse(_isListed(addr2));
     }
 
     function test_RulingOrderDecidesNotCreationOrder() public {
-        address[] memory a = _one(addr1);
-        address[] memory b = _one(addr2);
+        address[] memory a = _createList(addr1);
+        address[] memory b = _createList(addr2);
         uint256 idA = _requestAdd(a); // created first
         uint256 idB = _requestAdd(b);
         _rule(idB, ACCEPT); // ruled first
@@ -115,12 +115,12 @@ contract ExecutionOrderTest is CouncilFixture {
     }
 
     function test_RejectedRequestsDoNotBlock() public {
-        uint256 rejected = _requestAdd(_one(addr1));
-        uint256 approved = _requestAdd(_one(addr2));
+        uint256 rejected = _requestAdd(_createList(addr1));
+        uint256 approved = _requestAdd(_createList(addr2));
         _rule(rejected, REJECT);
         _rule(approved, ACCEPT);
 
-        _executeAdd(approved, _one(addr2));
+        _executeAdd(approved, _createList(addr2));
 
         (IDisputes.RequestStatus status,,,,,,,) = council.requests(approved);
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
@@ -128,10 +128,10 @@ contract ExecutionOrderTest is CouncilFixture {
     }
 
     function test_PendingRequestsDoNotBlock() public {
-        _requestAdd(_one(addr1)); // never ruled
-        uint256 approved = _approveAdd(_one(addr2));
+        _requestAdd(_createList(addr1)); // never ruled
+        uint256 approved = _approveAdd(_createList(addr2));
 
-        _executeAdd(approved, _one(addr2));
+        _executeAdd(approved, _createList(addr2));
 
         assertTrue(_isListed(addr2));
         assertEq(council.nextToExecute(), 2);
@@ -139,7 +139,7 @@ contract ExecutionOrderTest is CouncilFixture {
 
     function test_PartiallyExecutedHeadBlocksTheNextUntilItsLastChunk() public {
         address[] memory head = _range(0x100, 0x100, 4);
-        address[] memory next = _one(address(0x900));
+        address[] memory next = _createList(address(0x900));
         uint256 headId = _approveAdd(head);
         uint256 nextId = _approveAdd(next);
 
@@ -154,26 +154,26 @@ contract ExecutionOrderTest is CouncilFixture {
     }
 
     function test_FullySkippedHeadStillPassesTheTurn() public {
-        address[] memory list = _two(addr1, addr2);
+        address[] memory list = _createList(addr1, addr2);
         uint256 firstId = _approveAdd(list);
         uint256 skippedId = _approveAdd(list);
-        uint256 lastId = _approveAdd(_one(addr3));
+        uint256 lastId = _approveAdd(_createList(addr3));
         _executeAdd(firstId, list);
         _executeAdd(skippedId, list); // every address skipped
 
         assertEq(council.nextToExecute(), 3);
-        _executeAdd(lastId, _one(addr3));
+        _executeAdd(lastId, _createList(addr3));
     }
 
     function test_AnyoneCanFinishAStuckHead() public {
         address[] memory head = _range(0x100, 0x100, 3);
         uint256 headId = _approveAdd(head);
-        uint256 nextId = _approveAdd(_one(addr3));
+        uint256 nextId = _approveAdd(_createList(addr3));
         _executeAddChunk(headId, head, 0, 1); // the first caller stops here
 
         executor = stranger;
         _executeAddChunk(headId, head, 1, 3);
-        _executeAdd(nextId, _one(addr3));
+        _executeAdd(nextId, _createList(addr3));
         executor = address(0);
 
         assertEq(council.nextToExecute(), 3);
@@ -187,7 +187,7 @@ contract ExecutionOrderTest is CouncilFixture {
     }
 
     function test_ExecutedRequestCannotBeReplayedAfterTheTurnMovedOn() public {
-        address[] memory list = _one(addr1);
+        address[] memory list = _createList(addr1);
         uint256 id = _blacklist(addr1);
         uint256[] memory hints = new uint256[](1);
 
@@ -197,11 +197,11 @@ contract ExecutionOrderTest is CouncilFixture {
 
     function test_UnapprovedRequestIsNeverFirstInQueue() public {
         // a pending request has approvalSeq 0 and nextToExecute is at least 1: status check comes first anyway
-        uint256 id = _requestAdd(_one(addr1));
+        uint256 id = _requestAdd(_createList(addr1));
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert("No positive ruling");
-        council.executeRequest(id, _items(_one(addr1), hints, IDisputes.ActionType.Add), bytes32(0));
+        council.executeRequest(id, _items(_createList(addr1), hints, IDisputes.ActionType.Add), bytes32(0));
     }
 
     // ------------------------------------------------- Stale approval scenario
@@ -210,8 +210,8 @@ contract ExecutionOrderTest is CouncilFixture {
     /// A's ruling precedes C's, so C is the last word: X must end unlisted. Without the queue, C executes first
     /// and A would then re-list X.
     function test_StaleApprovalCannotRelistAfterALaterRemoval() public {
-        address[] memory a = _one(X);
-        address[] memory z = _two(X, W);
+        address[] memory a = _createList(X);
+        address[] memory z = _createList(X, W);
         uint256 idA = _requestAdd(a);
         uint256 idZ = _requestAdd(z);
 
@@ -219,15 +219,15 @@ contract ExecutionOrderTest is CouncilFixture {
         _executeAdd(idZ, z);
         _rule(idA, ACCEPT); // approved, not executed yet
 
-        uint256 idC = _approveRemove(_one(X)); // X is listed, so the removal can be requested
+        uint256 idC = _approveRemove(_createList(X)); // X is listed, so the removal can be requested
         assertEq(_seq(idC), 3);
 
         uint256[] memory hints = new uint256[](1);
         vm.expectRevert("Out of order");
-        council.executeRequest(idC, _items(_one(X), hints, IDisputes.ActionType.Remove), bytes32(0)); // C cannot jump ahead of A
+        council.executeRequest(idC, _items(_createList(X), hints, IDisputes.ActionType.Remove), bytes32(0)); // C cannot jump ahead of A
 
         _executeAdd(idA, a); // X is already listed: skipped
-        _executeRemove(idC, _one(X));
+        _executeRemove(idC, _createList(X));
 
         assertFalse(_isListed(X), "the last ruling (remove) wins");
         assertTrue(_isListed(W));
@@ -235,18 +235,18 @@ contract ExecutionOrderTest is CouncilFixture {
 
     /// @dev Same requests, but A is the LAST ruling: its decision is the latest, so X ends listed.
     function test_RequestRuledLastWinsEvenIfCreatedFirst() public {
-        address[] memory a = _one(X);
-        address[] memory z = _two(X, W);
+        address[] memory a = _createList(X);
+        address[] memory z = _createList(X, W);
         uint256 idA = _requestAdd(a); // created first
         uint256 idZ = _requestAdd(z);
 
         _rule(idZ, ACCEPT);
         _executeAdd(idZ, z);
-        uint256 idC = _approveRemove(_one(X));
+        uint256 idC = _approveRemove(_createList(X));
         _rule(idA, ACCEPT); // ruled after C
 
         _tryAddOutOfOrder(idA);
-        _executeRemove(idC, _one(X));
+        _executeRemove(idC, _createList(X));
         assertFalse(_isListed(X));
         _executeAdd(idA, a);
 
@@ -256,14 +256,14 @@ contract ExecutionOrderTest is CouncilFixture {
     // ---------------------------------------------------------------- Events
 
     function test_RequestConsumedIsEmittedInRulingOrder() public {
-        uint256 first = _requestAdd(_one(addr1));
-        uint256 second = _requestAdd(_one(addr2));
+        uint256 first = _requestAdd(_createList(addr1));
+        uint256 second = _requestAdd(_createList(addr2));
         _rule(second, ACCEPT);
         _rule(first, ACCEPT);
 
         vm.recordLogs();
-        _executeAdd(second, _one(addr2));
-        _executeAdd(first, _one(addr1));
+        _executeAdd(second, _createList(addr2));
+        _executeAdd(first, _createList(addr1));
         Vm.Log[] memory logs = vm.getRecordedLogs();
 
         uint256[] memory consumed = new uint256[](2);
@@ -277,8 +277,8 @@ contract ExecutionOrderTest is CouncilFixture {
     }
 
     function test_OutOfOrderRevertEmitsNothingAndChangesNothing() public {
-        uint256 idA = _approveAdd(_one(addr1));
-        uint256 idB = _approveAdd(_one(addr2));
+        uint256 idA = _approveAdd(_createList(addr1));
+        uint256 idB = _approveAdd(_createList(addr2));
 
         vm.recordLogs();
         _tryAddOutOfOrder(idB);
