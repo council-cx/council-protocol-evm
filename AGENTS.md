@@ -69,3 +69,25 @@ When working on anything related to Kleros:
 4. Prefer the documentation for the protocol version V2.
 5. If documentation is unavailable, explicitly state that instead of inventing information.
 6. Include relevant documentation references in your explanations.
+
+# Clean code rules
+
+1. Replace magic literals with strongly typed enums that name the domain concept.
+
+2. Limit functions to three parameters; package four or more into a struct for signature stability and extensibility.
+
+3. Group distinct actions within separate code blocks, separated by blank lines.
+
+4. Use blank lines to visually separate and structure control flow blocks.
+
+5. Use full, descriptive variable names that clearly state their purpose, avoiding single letters and abbreviations.
+
+6. Enforce a maximum line length by declaring intermediate variables to avoid long horizontal expressions.
+
+7. Apply the Checks-Effects-Interactions pattern in state-changing functions to prevent reentrancy attacks.
+
+8. Structure tests to place assertions at the end, reserving mid-process checks strictly for intermediate state verification.
+
+9. Keep functions focused by enforcing the Single Responsibility Principle.
+
+10. Document why code exists; let readable code explain what it does.

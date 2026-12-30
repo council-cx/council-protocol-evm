@@ -15,7 +15,8 @@ contract DisputesTest is CouncilFixture {
     // ------------------------------------------------------------- Requests
 
     function test_RequestCreatesDisputeAndStoresCommitment() public {
-        address[] memory list = _range(0x100, 0x100, 3);
+        uint256 numberOfAddresses = 3;
+        address[] memory list = _range(0x100, 0x100, numberOfAddresses);
         uint256 disputeID = arbitrator.nextDisputeID();
         uint256 requestId = _requestAdd(list);
 
@@ -29,11 +30,12 @@ contract DisputesTest is CouncilFixture {
             bytes32 actionsHash,
             bytes32 remainingHash
         ) = council.requests(requestId);
+
         assertEq(requestId, 1);
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Pending));
         assertEq(reqRequester, requester);
         assertEq(approvalSeq, 0);
-        assertEq(count, 3);
+        assertEq(count, numberOfAddresses);
         assertEq(cursor, 0);
         assertEq(reqDisputeID, disputeID);
         assertEq(actionsHash, _hashFromAdd(list, 0));
@@ -58,6 +60,7 @@ contract DisputesTest is CouncilFixture {
         emit IDisputes.AddressRequested(2, addr1, IDisputes.ActionType.Remove);
         vm.expectEmit(true, true, false, true, address(council));
         emit IDisputes.AddressRequested(2, addr3, IDisputes.ActionType.Remove);
+
         _requestRemove(list);
     }
 
@@ -71,6 +74,7 @@ contract DisputesTest is CouncilFixture {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter == address(evidenceModule)) evidence = abi.decode(logs[i].data, (string));
         }
+
         assertEq(
             evidence,
             string.concat(
@@ -92,6 +96,7 @@ contract DisputesTest is CouncilFixture {
         assertEq(second, 2);
         assertEq(council.requestCount(), 2);
         assertEq(council.disputeToRequestId(arbitrator.nextDisputeID() - 1), second);
+        assertEq(council.disputeToRequestId(arbitrator.nextDisputeID() - 2), first);
     }
 
     function test_OverlappingOpenRequestsAreAllowed() public {
@@ -232,6 +237,7 @@ contract DisputesTest is CouncilFixture {
 
         (IDisputes.RequestStatus status,,, uint32 count,, uint256 keptDisputeID, bytes32 actionsHash,) =
             council.requests(requestId);
+
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Rejected));
         assertEq(count, 2);
         assertEq(keptDisputeID, disputeID);
@@ -314,7 +320,7 @@ contract DisputesTest is CouncilFixture {
         council.createRequest{value: cost}(actions, EVIDENCE);
     }
 
-    function testFuzz_OnlyAcceptRulingApproves(uint256 ruling) public {
+    function testFuzz_RulingAndRequestStatusMatchAfterRuling(uint256 ruling) public {
         ruling = bound(ruling, 0, uint256(IDisputes.DisputeRuling.Reject));
         uint256 requestId = _requestAdd(_createList(addr1));
         _rule(requestId, IDisputes.DisputeRuling(ruling));
