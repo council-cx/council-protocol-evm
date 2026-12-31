@@ -10,6 +10,7 @@ import {
   RootUpdatedEvent,
 } from "../generated/schema";
 import {
+  AddressStatusChange,
   getEventId,
   saveAddressState,
   saveAddressStatusChange,
@@ -21,47 +22,23 @@ const LEAF_UPDATE_INSERTED = "INSERTED";
 const LEAF_UPDATE_REMOVED = "REMOVED";
 
 export function handleAddressBlacklisted(event: AddressBlacklistedEvent): void {
-  const eventId = getEventId(event.transaction.hash, event.logIndex);
-
-  saveAddressState(
-    event.params.addr,
-    true,
-    event.block.timestamp,
-    event.block.number,
-    event.transaction.hash
-  );
-
-  saveAddressStatusChange(
-    eventId,
-    event.params.addr,
+  const statusChange = new AddressStatusChange(
     ADDRESS_STATUS_BLACKLISTED,
-    null,
-    event.block.number,
-    event.block.timestamp,
-    event.transaction.hash
+    null
   );
+
+  saveAddressState(event, event.params.addr, true);
+  saveAddressStatusChange(event, event.params.addr, statusChange);
 }
 
 export function handleAddressUnblacklisted(event: AddressUnblacklistedEvent): void {
-  const eventId = getEventId(event.transaction.hash, event.logIndex);
-
-  saveAddressState(
-    event.params.addr,
-    false,
-    event.block.timestamp,
-    event.block.number,
-    event.transaction.hash
-  );
-
-  saveAddressStatusChange(
-    eventId,
-    event.params.addr,
+  const statusChange = new AddressStatusChange(
     ADDRESS_STATUS_UNBLACKLISTED,
-    null,
-    event.block.number,
-    event.block.timestamp,
-    event.transaction.hash
+    null
   );
+
+  saveAddressState(event, event.params.addr, false);
+  saveAddressStatusChange(event, event.params.addr, statusChange);
 }
 
 export function handleRootUpdated(event: RootUpdatedContractEvent): void {

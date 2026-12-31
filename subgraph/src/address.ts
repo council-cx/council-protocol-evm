@@ -1,4 +1,4 @@
-import { BigInt, Bytes } from "@graphprotocol/graph-ts";
+import { BigInt, Bytes, ethereum } from "@graphprotocol/graph-ts";
 import {
   AddressRequested as AddressRequestedEvent,
   AddressSkipped as AddressSkippedEvent,
@@ -18,16 +18,24 @@ const ACTION_TYPE_ADD = "ADD";
 const ACTION_TYPE_REMOVE = "REMOVE";
 const ADDRESS_STATUS_REQUESTED_SKIP = "SKIPPED";
 
+export class AddressStatusChange {
+  status: string;
+  requestId: BigInt | null;
+
+  constructor(status: string, requestId: BigInt | null) {
+    this.status = status;
+    this.requestId = requestId;
+  }
+}
+
 export function getEventId(transactionHash: Bytes, logIndex: BigInt): string {
   return transactionHash.toHexString() + "-" + logIndex.toString();
 }
 
 export function saveAddressState(
+  event: ethereum.Event,
   addressId: Bytes,
-  isBlacklisted: boolean,
-  blockTimestamp: BigInt,
-  blockNumber: BigInt,
-  transactionHash: Bytes
+  isBlacklisted: boolean
 ): void {
   const addressEntityId = addressId.toHexString();
   let address = Address.load(addressEntityId);
@@ -37,28 +45,25 @@ export function saveAddressState(
   }
 
   address.isBlacklisted = isBlacklisted;
-  address.updatedAt = blockTimestamp;
-  address.updatedBlock = blockNumber;
-  address.updatedTransaction = transactionHash;
+  address.updatedAt = event.block.timestamp;
+  address.updatedBlock = event.block.number;
+  address.updatedTransaction = event.transaction.hash;
   address.save();
 }
 
 export function saveAddressStatusChange(
-  eventId: string,
+  event: ethereum.Event,
   addressId: Bytes,
-  status: string,
-  requestId: BigInt | null,
-  blockNumber: BigInt,
-  blockTimestamp: BigInt,
-  transactionHash: Bytes
+  statusChange: AddressStatusChange
 ): void {
+  const eventId = getEventId(event.transaction.hash, event.logIndex);
   const statusChangeEvent = new AddressStatusChangeEvent(eventId);
   statusChangeEvent.address = addressId;
-  statusChangeEvent.status = status;
-  statusChangeEvent.requestId = requestId;
-  statusChangeEvent.blockNumber = blockNumber;
-  statusChangeEvent.blockTimestamp = blockTimestamp;
-  statusChangeEvent.transactionHash = transactionHash;
+  statusChangeEvent.status = statusChange.status;
+  statusChangeEvent.requestId = statusChange.requestId;
+  statusChangeEvent.blockNumber = event.block.number;
+  statusChangeEvent.blockTimestamp = event.block.timestamp;
+  statusChangeEvent.transactionHash = event.transaction.hash;
   statusChangeEvent.save();
 }
 
@@ -92,15 +97,10 @@ export function handleAddressRequested(event: AddressRequestedEvent): void {
 }
 
 export function handleAddressSkipped(event: AddressSkippedEvent): void {
-  const eventId = getEventId(event.transaction.hash, event.logIndex);
-
-  saveAddressStatusChange(
-    eventId,
-    event.params.addr,
+  const statusChange = new AddressStatusChange(
     ADDRESS_STATUS_REQUESTED_SKIP,
-    event.params.requestId,
-    event.block.number,
-    event.block.timestamp,
-    event.transaction.hash
+    event.params.requestId
   );
+
+  saveAddressStatusChange(event, event.params.addr, statusChange);
 }

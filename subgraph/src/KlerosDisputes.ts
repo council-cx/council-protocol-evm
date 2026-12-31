@@ -16,6 +16,7 @@ import { getEventId } from "./address";
 
 const RULING_REFUSE = BigInt.fromI32(0);
 const RULING_ACCEPT = BigInt.fromI32(1);
+// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- Kleros ruling code 2 means reject.
 const RULING_REJECT = BigInt.fromI32(2);
 
 const REQUEST_PENDING = "PENDING";
@@ -69,8 +70,10 @@ function toRulingType(ruling: BigInt): string {
   return RULING_TYPE_UNKNOWN;
 }
 
-export function handleRequestCreated(event: RequestCreatedContractEvent): void {
-  const eventId = getEventId(event.transaction.hash, event.logIndex);
+function saveRequestCreatedEvent(
+  event: RequestCreatedContractEvent,
+  eventId: string
+): void {
   const requestCreatedEvent = new RequestCreatedEvent(eventId);
 
   requestCreatedEvent.requestId = event.params.requestId;
@@ -83,8 +86,13 @@ export function handleRequestCreated(event: RequestCreatedContractEvent): void {
   requestCreatedEvent.blockTimestamp = event.block.timestamp;
   requestCreatedEvent.transactionHash = event.transaction.hash;
   requestCreatedEvent.save();
+}
 
+function saveRequestFromCreatedEvent(
+  event: RequestCreatedContractEvent
+): void {
   const request = loadOrCreateRequest(event.params.requestId);
+
   request.disputeId = event.params.disputeID;
   request.requester = event.params.requester;
   request.evidenceURI = event.params.evidenceURI;
@@ -95,6 +103,13 @@ export function handleRequestCreated(event: RequestCreatedContractEvent): void {
   request.createdBlock = event.block.number;
   request.createdTransaction = event.transaction.hash;
   request.save();
+}
+
+export function handleRequestCreated(event: RequestCreatedContractEvent): void {
+  const eventId = getEventId(event.transaction.hash, event.logIndex);
+
+  saveRequestCreatedEvent(event, eventId);
+  saveRequestFromCreatedEvent(event);
 }
 
 export function handleRequestConsumed(event: RequestConsumedContractEvent): void {
