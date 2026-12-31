@@ -226,9 +226,13 @@ tolerance. `verifyProofAgainstHistoricalRoot(proof, root, maxStaleness)` require
 - Kleros-gated deployment is Arbitrum only until Kleros V2 is deployed on Ethereum mainnet (planned, see above).
 
 ## 4. Deploying
-1. Check [CouncilDeployment](../script/CouncilDeployment.sol) and set up the required kleros variables from a production deployment (`core` and `module`) and configure the constant values of the template
-2. Deploy the Council protocol
-3. Ask Kleros to whitelist the Council address if the arbitrable whitelist is enabled.
+Run [DeployCouncilKleros](../script/DeployCouncilKleros.s.sol) to deploy a fresh Kleros stack, Council, and required tokens:
+
+- By default it deploys PNK and wrapped native via [ERC20Deployment](../script/ERC20Deployment.sol), then Kleros via [KlerosDeployment](../script/KlerosDeployment.sol), then Council via [CouncilDeployment](../script/CouncilDeployment.sol).
+- Set `PNK_ADDRESS` and/or `WETH_ADDRESS` to reuse existing tokens; only the missing token is deployed.
+- Set all of `KLEROS_CORE`, `KLEROS_EVIDENCE_MODULE`, and `KLEROS_TEMPLATE_REGISTRY` to reuse an existing Kleros stack; Kleros and tokens are not deployed in this mode, only Council.
+- `DeployCouncilKleros` also reads `OWNER`, `GUARDIAN`, `KLEROS_MIN_JURORS`, `KLEROS_COURT_ID`, `KLEROS_DISPUTE_KIT_ID`, court parameters, and period durations from env.
+- Then ask Kleros to whitelist the Council address if the arbitrable whitelist is enabled in production networks.
 
 ## 5. Tests
 `test/Disputes.t.sol` (requests, rulings, governance), `test/Blacklist.t.sol` (chunk verification, skips, tree) and

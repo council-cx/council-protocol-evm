@@ -2,12 +2,15 @@
 pragma solidity ^0.8.28;
 
 import {CouncilDeployment} from "../../script/CouncilDeployment.sol";
+import {ERC20Deployment} from "../../script/ERC20Deployment.sol";
 import {KlerosDeployment} from "../../script/KlerosDeployment.sol";
+import {IArbitratorV2} from "@kleros/arbitration/interfaces/IArbitratorV2.sol";
 import {ISortitionModule} from "@kleros/arbitration/interfaces/ISortitionModule.sol";
-import {GENERAL_COURT} from "@kleros/libraries/Constants.sol";
+import {DISPUTE_KIT_CLASSIC, GENERAL_COURT} from "@kleros/libraries/Constants.sol";
 import {Test} from "forge-std/Test.sol";
 import {Council} from "src/Council.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
+import {IEvidenceModule} from "src/disputes/IEvidenceModule.sol";
 
 /// @title CouncilKlerosE2ETest
 /// @notice Exercises the live Council - Kleros E2E pipeline
@@ -44,9 +47,14 @@ contract CouncilKlerosE2ETest is Test {
     KlerosDeployment.Deployment private kleros;
 
     function setUp() public {
+        ERC20Deployment tokenDeployer = new ERC20Deployment();
+        ERC20Deployment.Deployment memory tokens = tokenDeployer.deploy(address(this));
+
         KlerosDeployment.Parameters memory parameters = KlerosDeployment.Parameters({
             owner: address(this),
             guardian: address(this),
+            pinakion: tokens.pinakion,
+            wNative: address(tokens.wNative),
             minStake: MIN_STAKE,
             alpha: ALPHA,
             feeForJuror: FEE_FOR_JUROR,
@@ -60,8 +68,16 @@ contract CouncilKlerosE2ETest is Test {
         KlerosDeployment deployer = new KlerosDeployment();
         kleros = deployer.deploy(parameters);
 
+        CouncilDeployment.Parameters memory councilParameters = CouncilDeployment.Parameters({
+            arbitrator: IArbitratorV2(address(kleros.core)),
+            evidenceModule: IEvidenceModule(address(kleros.evidenceModule)),
+            templateRegistry: kleros.templateRegistry,
+            courtId: uint256(GENERAL_COURT),
+            disputeKitId: uint256(DISPUTE_KIT_CLASSIC),
+            minJurors: MIN_JURORS
+        });
         CouncilDeployment councilDeployer = new CouncilDeployment();
-        council = councilDeployer.deploy(kleros, MIN_JURORS);
+        council = councilDeployer.deploy(councilParameters);
 
         vm.deal(REQUESTER, REQUESTER_FUNDS);
         _stakeJuror();

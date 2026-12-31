@@ -10,16 +10,17 @@ import {EvidenceModule} from "@kleros/arbitration/evidence/EvidenceModule.sol";
 import {DEFAULT_K} from "@kleros/libraries/Constants.sol";
 import {UUPSProxy} from "@kleros/proxy/UUPSProxy.sol";
 import {BlockHashRNG} from "@kleros/rng/BlockHashRNG.sol";
-import {PNK} from "@kleros/token/PNK.sol";
-import {TestERC20} from "@kleros/token/TestERC20.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
 
 /// @title KlerosDeployment
-/// @notice Deploys a fresh Kleros V2 stack so tests and  scripts can run the pipeline
+/// @notice Deploys a fresh Kleros V2 stack using externally provided tokens.
 contract KlerosDeployment {
     struct Parameters {
         address owner;
         address guardian;
+        IERC20 pinakion;
+        address wNative;
         uint256 minStake;
         uint256 alpha;
         uint256 feeForJuror;
@@ -32,8 +33,8 @@ contract KlerosDeployment {
     }
 
     struct Deployment {
-        PNK pinakion;
-        TestERC20 wNative;
+        IERC20 pinakion;
+        address wNative;
         RatesConverter ratesConverter;
         BlockHashRNG rng;
         KlerosCore core;
@@ -43,16 +44,13 @@ contract KlerosDeployment {
         DisputeTemplateRegistry templateRegistry;
     }
 
-    error PnkTransferFailed();
-
     /// @notice Deploys fresh Kleros V2 proxies and implementations.
-    /// @dev PNK supply is forwarded to the configured owner so jurors can stake.
     function deploy(Parameters memory parameters)
         external
         returns (Deployment memory deployment)
     {
-        deployment.pinakion = new PNK();
-        deployment.wNative = new TestERC20("Wrapped Ether", "WETH");
+        deployment.pinakion = parameters.pinakion;
+        deployment.wNative = parameters.wNative;
         deployment.ratesConverter = new RatesConverter();
         deployment.ratesConverter.changeOwner(parameters.owner);
 
@@ -73,17 +71,11 @@ contract KlerosDeployment {
             );
 
         deployment.disputeKit =
-            _deployDisputeKit(parameters.owner, deployment.core, address(deployment.wNative));
+            _deployDisputeKit(parameters.owner, deployment.core, deployment.wNative);
         _initializeCore(parameters, deployment);
 
         deployment.evidenceModule = _deployEvidenceModule(parameters.owner);
         deployment.templateRegistry = _deployTemplateRegistry(parameters.owner);
-
-        uint256 pnkBalance = deployment.pinakion.balanceOf(address(this));
-        bool transferred = deployment.pinakion.transfer(parameters.owner, pnkBalance);
-        if (!transferred) {
-            revert PnkTransferFailed();
-        }
     }
 
     function _deployCore() private returns (KlerosCore core) {
@@ -129,7 +121,7 @@ contract KlerosDeployment {
                 parameters.timesPerPeriod,
                 abi.encode(DEFAULT_K),
                 deployment.sortitionModule,
-                address(deployment.wNative),
+                deployment.wNative,
                 IERC721(address(0)),
                 deployment.ratesConverter
             );
