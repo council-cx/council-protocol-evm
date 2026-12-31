@@ -40,9 +40,7 @@ abstract contract FilledTreeFixture is CouncilFixture {
                 // = sentinel)
             }
             council.executeRequest(
-                _approveAdd(list),
-                _items(list, hints, IDisputes.ActionType.Add),
-                bytes32(0)
+                _approveAdd(list), _items(list, hints, IDisputes.ActionType.Add), bytes32(0)
             );
             filled += n;
         }
@@ -64,8 +62,7 @@ abstract contract FilledTreeFixture is CouncilFixture {
         uint256 start = bound(seed, 0, filled - n);
         for (uint256 j = 0; j < n; j++) {
             uint256 k = scattered
-                ? j * stratum
-                    + (uint256(keccak256(abi.encode(seed, j))) % stratum)
+                ? j * stratum + (uint256(keccak256(abi.encode(seed, j))) % stratum)
                 : start + j;
             list[j] = address(uint160(_fillValue(k)) + 1);
             hints[j] = k + 1;
@@ -84,11 +81,7 @@ abstract contract FilledTreeFixture is CouncilFixture {
         uint256 requestId = _approveAdd(list);
         bytes memory data = abi.encodeCall(
             council.executeRequest,
-            (
-                requestId,
-                _items(list, hints, IDisputes.ActionType.Add),
-                bytes32(0)
-            )
+            (requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0))
         );
         address treeLibrary = _findTreeLibrary(data);
         vm.cool(address(council));
@@ -103,10 +96,7 @@ abstract contract FilledTreeFixture is CouncilFixture {
 
     /// @dev Runs `data` once, only to learn which account the council
     /// delegatecalls (then reverts the state).
-    function _findTreeLibrary(bytes memory data)
-        private
-        returns (address found)
-    {
+    function _findTreeLibrary(bytes memory data) private returns (address found) {
         uint256 snapshot = vm.snapshotState();
         vm.startStateDiffRecording();
         (bool ok,) = address(council).call(data);
@@ -120,11 +110,7 @@ abstract contract FilledTreeFixture is CouncilFixture {
         vm.revertToState(snapshot);
     }
 
-    function _intrinsicGas(bytes memory data)
-        internal
-        pure
-        returns (uint256 gas)
-    {
+    function _intrinsicGas(bytes memory data) internal pure returns (uint256 gas) {
         gas = 21_000;
         for (uint256 i = 0; i < data.length; i++) {
             gas += data[i] == 0 ? 4 : 16;

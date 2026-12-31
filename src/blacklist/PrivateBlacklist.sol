@@ -84,9 +84,8 @@ abstract contract PrivateBlacklist is IBlacklist {
             slot = (currentSlot + 1) % ROOT_RING_SIZE;
         }
 
-        rootRing[slot] = RootRecord({
-            root: newRoot, appliedAt: currentTimestamp, supersededAt: 0
-        });
+        rootRing[slot] =
+            RootRecord({root: newRoot, appliedAt: currentTimestamp, supersededAt: 0});
 
         // casting to 'uint8' is safe because `slot` is modulo ROOT_RING_SIZE
         // (3), so it is always 0..2.
@@ -165,12 +164,7 @@ abstract contract PrivateBlacklist is IBlacklist {
 
     /// @notice The recorded roots still in the ring (at most 3): oldest first,
     /// the current root last.
-    function getRootHistory()
-        external
-        view
-        override
-        returns (uint256[] memory history)
-    {
+    function getRootHistory() external view override returns (uint256[] memory history) {
         history = new uint256[](recordedRoots);
 
         for (uint256 age = 0; age < history.length; age++) {
@@ -183,10 +177,11 @@ abstract contract PrivateBlacklist is IBlacklist {
         return tree.size;
     }
 
-    function _verifyProofAgainstRoot(
-        LeanIMTPlusProof memory proof,
-        uint256 root
-    ) internal pure returns (bool) {
+    function _verifyProofAgainstRoot(LeanIMTPlusProof memory proof, uint256 root)
+        internal
+        pure
+        returns (bool)
+    {
         if (proof.proofType != NON_MEMBERSHIP_PROOF_TYPE) {
             revert InvalidProofType();
         }
@@ -194,11 +189,7 @@ abstract contract PrivateBlacklist is IBlacklist {
         return LeanIMTPlus.verifyProof(proof) && proof.root == root;
     }
 
-    function _isKnownRoot(uint256 root, uint256 maxStaleness)
-        private
-        view
-        returns (bool)
-    {
+    function _isKnownRoot(uint256 root, uint256 maxStaleness) private view returns (bool) {
         if (root == 0) {
             return false;
         }
@@ -221,10 +212,7 @@ abstract contract PrivateBlacklist is IBlacklist {
             // so the subtraction cannot underflow.
 
             // forge-lint: disable-next-item(block-timestamp)
-            if (
-                maxStaleness != 0
-                    && block.timestamp - record.supersededAt <= maxStaleness
-            ) {
+            if (maxStaleness != 0 && block.timestamp - record.supersededAt <= maxStaleness) {
                 return true;
             }
         }
@@ -237,11 +225,7 @@ abstract contract PrivateBlacklist is IBlacklist {
     }
 
     /// @dev age 0 = current record, 1 = before it, and so on. age<recordedRoots
-    function _recordFromNewest(uint256 age)
-        private
-        view
-        returns (RootRecord storage)
-    {
+    function _recordFromNewest(uint256 age) private view returns (RootRecord storage) {
         return rootRing[(currentSlot + ROOT_RING_SIZE - age) % ROOT_RING_SIZE];
     }
 }

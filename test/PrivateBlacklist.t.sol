@@ -54,9 +54,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.ChunkMismatch.selector);
         council.executeRequest(
-            requestId,
-            _items(list, hints, IDisputes.ActionType.Remove),
-            bytes32(0)
+            requestId, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0)
         );
     }
 
@@ -67,9 +65,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.ChunkMismatch.selector);
         council.executeRequest(
-            requestId,
-            _items(_createList(addr1), hints, IDisputes.ActionType.Add),
-            bytes32(0)
+            requestId, _items(_createList(addr1), hints, IDisputes.ActionType.Add), bytes32(0)
         );
     }
 
@@ -81,9 +77,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.ChunkMismatch.selector);
         council.executeRequest(
-            requestId,
-            _items(wrong, hints, IDisputes.ActionType.Add),
-            bytes32(0)
+            requestId, _items(wrong, hints, IDisputes.ActionType.Add), bytes32(0)
         );
         assertFalse(council.isBlacklisted(addr1));
     }
@@ -96,9 +90,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.ChunkMismatch.selector);
         council.executeRequest(
-            requestId,
-            _items(swapped, hints, IDisputes.ActionType.Add),
-            bytes32(0)
+            requestId, _items(swapped, hints, IDisputes.ActionType.Add), bytes32(0)
         );
     }
 
@@ -112,9 +104,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.ChunkMismatch.selector);
         council.executeRequest(
-            requestId,
-            _items(wrong, hints, IDisputes.ActionType.Add),
-            _hashFromAdd(list, 2)
+            requestId, _items(wrong, hints, IDisputes.ActionType.Add), _hashFromAdd(list, 2)
         );
         assertFalse(council.isBlacklisted(addr1));
     }
@@ -127,9 +117,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.ChunkMismatch.selector);
         council.executeRequest(
-            requestId,
-            _items(chunk, hints, IDisputes.ActionType.Add),
-            bytes32(uint256(1))
+            requestId, _items(chunk, hints, IDisputes.ActionType.Add), bytes32(uint256(1))
         );
     }
 
@@ -144,9 +132,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.ChunkExceedsRequest.selector);
         council.executeRequest(
-            requestId,
-            _items(extra, hints, IDisputes.ActionType.Add),
-            bytes32(0)
+            requestId, _items(extra, hints, IDisputes.ActionType.Add), bytes32(0)
         );
     }
 
@@ -157,9 +143,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.ChunkMismatch.selector);
         council.executeRequest(
-            requestId,
-            _items(list, hints, IDisputes.ActionType.Add),
-            bytes32(uint256(1))
+            requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(uint256(1))
         );
     }
 
@@ -182,14 +166,10 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.ChunkMismatch.selector);
         council.executeRequest(
-            requestId,
-            _items(replay, hints2, IDisputes.ActionType.Add),
-            afterFirst
+            requestId, _items(replay, hints2, IDisputes.ActionType.Add), afterFirst
         );
         vm.expectRevert(IDisputes.ChunkMismatch.selector);
-        council.executeRequest(
-            requestId, _items(ahead, hints1, IDisputes.ActionType.Add), end
-        );
+        council.executeRequest(requestId, _items(ahead, hints1, IDisputes.ActionType.Add), end);
     }
 
     function test_PartialExecutionKeepsRequestApproved() public {
@@ -214,9 +194,7 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         vm.expectRevert();
         council.executeRequest(
-            requestId,
-            _items(list, badHints, IDisputes.ActionType.Add),
-            bytes32(0)
+            requestId, _items(list, badHints, IDisputes.ActionType.Add), bytes32(0)
         );
 
         (,,,, uint32 cursor,,,) = council.requests(requestId);
@@ -280,26 +258,14 @@ contract PrivateBlacklistTest is CouncilFixture {
 
         _blacklist(addr1);
 
-        assertNotEq(
-            rootBefore,
-            council.getRoot(),
-            "Root should change after adding address"
-        );
+        assertNotEq(rootBefore, council.getRoot(), "Root should change after adding address");
     }
 
     function test_RootHistoryTracked() public {
-        assertEq(
-            council.getRootHistory().length,
-            0,
-            "Should have empty history initially"
-        );
+        assertEq(council.getRootHistory().length, 0, "Should have empty history initially");
 
         _blacklist(addr1);
 
-        assertEq(
-            council.getRootHistory().length,
-            1,
-            "Should have one root in history"
-        );
+        assertEq(council.getRootHistory().length, 1, "Should have one root in history");
     }
 }

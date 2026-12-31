@@ -50,10 +50,7 @@ contract AddressesPerTransactionTest is FilledTreeFixture {
         assertEq(_maxAtDepth(30), council.MAX_ADDRESSES_PER_REQUEST());
     }
 
-    function test_OneMoreAddressWouldExceedTheBudgetAtDepthThirty()
-        public
-        pure
-    {
+    function test_OneMoreAddressWouldExceedTheBudgetAtDepthThirty() public pure {
         uint256 max = _maxAtDepth(30);
         assertLe(_fixed(30) + max * _perAddress(30), _budget());
         assertGt(_fixed(30) + (max + 1) * _perAddress(30), _budget());
@@ -67,10 +64,7 @@ contract AddressesPerTransactionTest is FilledTreeFixture {
         assertEq(_maxAtDepth(30), 9); // estimate, ~1B leaves
     }
 
-    function testFuzz_DeeperTreesNeverFitMoreAddresses(uint256 depth)
-        public
-        pure
-    {
+    function testFuzz_DeeperTreesNeverFitMoreAddresses(uint256 depth) public pure {
         depth = bound(depth, 10, 59);
         assertGe(_maxAtDepth(depth), _maxAtDepth(depth + 1));
     }
@@ -80,15 +74,12 @@ contract AddressesPerTransactionTest is FilledTreeFixture {
     function test_FullSizeRequestExecutesInASingleAddCall() public {
         _fillTree(1000); // depth 10
         uint256 max = council.MAX_ADDRESSES_PER_REQUEST();
-        (address[] memory list, uint256[] memory hints) =
-            _newAddresses(max, true, 7);
+        (address[] memory list, uint256[] memory hints) = _newAddresses(max, true, 7);
 
         uint256 gasUsed = _gasOfAdd(list, hints);
 
         emit log_named_uint("tx gas of a full-size add on 1000 leaves", gasUsed);
-        emit log_named_uint(
-            "margin below the EIP-7825 cap", TX_GAS_CAP - gasUsed
-        );
+        emit log_named_uint("margin below the EIP-7825 cap", TX_GAS_CAP - gasUsed);
         assertLt(gasUsed, TX_GAS_CAP);
 
         uint256 requestId = _approveAdd(list);
@@ -112,19 +103,13 @@ contract AddressesPerTransactionTest is FilledTreeFixture {
         (address[] memory contiguous, uint256[] memory contiguousHints) =
             _newAddresses(max, false, 7);
 
-        assertLe(
-            _gasOfAdd(contiguous, contiguousHints),
-            _gasOfAdd(scattered, scatteredHints)
-        );
+        assertLe(_gasOfAdd(contiguous, contiguousHints), _gasOfAdd(scattered, scatteredHints));
     }
 
-    function test_FullSizeRequestOnTheFitStaysUnderTheBudgetAtDepthTen()
-        public
-    {
+    function test_FullSizeRequestOnTheFitStaysUnderTheBudgetAtDepthTen() public {
         _fillTree(1000);
         uint256 max = council.MAX_ADDRESSES_PER_REQUEST();
-        (address[] memory list, uint256[] memory hints) =
-            _newAddresses(max, true, 21);
+        (address[] memory list, uint256[] memory hints) = _newAddresses(max, true, 21);
 
         // the fit predicts the measurement within 10 percent at depth 10 (the
         // first address is part of fixed)

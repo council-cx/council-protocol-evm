@@ -92,9 +92,7 @@ contract ExecutionOrderTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.OutOfOrder.selector);
         council.executeRequest(
-            second,
-            _items(_createList(addr2), hints, IDisputes.ActionType.Remove),
-            bytes32(0)
+            second, _items(_createList(addr2), hints, IDisputes.ActionType.Remove), bytes32(0)
         );
 
         _executeRemove(first, _createList(addr1));
@@ -195,9 +193,7 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256[] memory hints = new uint256[](1);
 
         vm.expectRevert(IDisputes.NoPositiveRuling.selector);
-        council.executeRequest(
-            id, _items(list, hints, IDisputes.ActionType.Add), bytes32(0)
-        );
+        council.executeRequest(id, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
     }
 
     function test_UnapprovedRequestIsNeverFirstInQueue() public {
@@ -208,9 +204,7 @@ contract ExecutionOrderTest is CouncilFixture {
 
         vm.expectRevert(IDisputes.NoPositiveRuling.selector);
         council.executeRequest(
-            id,
-            _items(_createList(addr1), hints, IDisputes.ActionType.Add),
-            bytes32(0)
+            id, _items(_createList(addr1), hints, IDisputes.ActionType.Add), bytes32(0)
         );
     }
 
@@ -238,9 +232,7 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256[] memory hints = new uint256[](1);
         vm.expectRevert(IDisputes.OutOfOrder.selector);
         council.executeRequest(
-            idC,
-            _items(_createList(X), hints, IDisputes.ActionType.Remove),
-            bytes32(0)
+            idC, _items(_createList(X), hints, IDisputes.ActionType.Remove), bytes32(0)
         ); // C cannot jump ahead of A
 
         _executeAdd(idA, a); // X is already listed: skipped
@@ -359,11 +351,7 @@ contract ExecutionOrderTest is CouncilFixture {
             if (logs[i].topics[0] != IDisputes.RequestConsumed.selector) {
                 continue;
             }
-            assertEq(
-                uint256(logs[i].topics[1]),
-                ids[order[k++]],
-                "consumed in ruling order"
-            );
+            assertEq(uint256(logs[i].topics[1]), ids[order[k++]], "consumed in ruling order");
         }
         assertEq(k, n);
         for (uint256 i = 0; i < n; i++) {
@@ -373,17 +361,12 @@ contract ExecutionOrderTest is CouncilFixture {
         }
     }
 
-    function _executeInRandomChunks(
-        uint256 id,
-        address[] memory list,
-        uint256 seed
-    ) private {
+    function _executeInRandomChunks(uint256 id, address[] memory list, uint256 seed) private {
         uint256 from;
         uint256 step;
         while (from < list.length) {
-            uint256 size = 1
-                + (uint256(keccak256(abi.encode(seed, step++)))
-                    % (list.length - from));
+            uint256 size =
+                1 + (uint256(keccak256(abi.encode(seed, step++))) % (list.length - from));
             _executeAddChunk(id, list, from, from + size);
             from += size;
         }

@@ -85,9 +85,7 @@ contract PublicBlacklistTest is CouncilFixture {
         );
         vm.expectRevert(IDisputes.NoPositiveRuling.selector);
         council.executeRequest(
-            requestId,
-            _items(list, hints, IDisputes.ActionType.Remove),
-            bytes32(0)
+            requestId, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0)
         );
 
         executor = address(0);

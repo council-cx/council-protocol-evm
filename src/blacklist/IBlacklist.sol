@@ -30,10 +30,7 @@ interface IBlacklist {
     /// @notice Whether `root` is the current root or was superseded at most
     /// `maxStaleness` seconds ago. `maxStaleness` 0 accepts the current root
     /// only. The zero root and never recorded roots are rejected.
-    function isKnownRoot(uint256 root, uint256 maxStaleness)
-        external
-        view
-        returns (bool);
+    function isKnownRoot(uint256 root, uint256 maxStaleness) external view returns (bool);
     /// @notice (appliedAt, supersededAt) of a root in the ring; supersededAt is
     /// 0 while current. Zeros if unknown.
     function rootTimestamp(uint256 root)

@@ -40,30 +40,15 @@ contract MockArbitrator is IArbitratorV2 {
         revert("ERC20 fees unsupported");
     }
 
-    function arbitrationCost(bytes calldata)
-        external
-        pure
-        override
-        returns (uint256)
-    {
+    function arbitrationCost(bytes calldata) external pure override returns (uint256) {
         return COST;
     }
 
-    function arbitrationCost(bytes calldata, IERC20)
-        external
-        pure
-        override
-        returns (uint256)
-    {
+    function arbitrationCost(bytes calldata, IERC20) external pure override returns (uint256) {
         return COST;
     }
 
-    function currentRuling(uint256)
-        external
-        pure
-        override
-        returns (uint256, bool, bool)
-    {
+    function currentRuling(uint256) external pure override returns (uint256, bool, bool) {
         return (0, false, false);
     }
 

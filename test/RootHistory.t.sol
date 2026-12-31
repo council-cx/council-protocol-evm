@@ -3,10 +3,7 @@ pragma solidity ^0.8.13;
 
 import {Vm} from "../lib/forge-std/src/Vm.sol";
 import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
-import {
-    LeanIMTPlus,
-    LeanIMTPlusProof
-} from "@zk-kit/lean-imt-plus/LeanIMTPlus.sol";
+import {LeanIMTPlus, LeanIMTPlusProof} from "@zk-kit/lean-imt-plus/LeanIMTPlus.sol";
 import {PoseidonT4} from "poseidon-solidity/PoseidonT4.sol";
 import {IBlacklist} from "src/blacklist/IBlacklist.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
@@ -26,11 +23,7 @@ contract RootHistoryTest is CouncilFixture {
 
     /// @dev Non-membership proof of 0x50 in the tree [sentinel{0,0x100},
     /// {0x100,0}] (only addr1 listed).
-    function _proofOfFifty(uint256 root)
-        private
-        pure
-        returns (LeanIMTPlusProof memory p)
-    {
+    function _proofOfFifty(uint256 root) private pure returns (LeanIMTPlusProof memory p) {
         p.proofType = 1;
         p.root = root;
         p.value = 0x50;
@@ -38,8 +31,7 @@ contract RootHistoryTest is CouncilFixture {
         p.leafNextValue = 0x100;
         p.leafIndex = 0;
         p.siblings = new uint256[](1);
-        p.siblings[0] =
-            PoseidonT4.hash([uint256(0x100), uint256(0), uint256(1)]);
+        p.siblings[0] = PoseidonT4.hash([uint256(0x100), uint256(0), uint256(1)]);
     }
 
     /// @dev Attacker-built one-leaf tree {sentinel} that claims any value is
@@ -61,28 +53,21 @@ contract RootHistoryTest is CouncilFixture {
         });
     }
 
-    function _recordedRoots(address[] memory list)
-        private
-        returns (uint256 root)
-    {
+    function _recordedRoots(address[] memory list) private returns (uint256 root) {
         _blacklistAll(list);
         return council.getRoot();
     }
 
     function test_ForgedOneLeafTreeRootIsRejected() public {
         _blacklist(addr1); // the victim is really listed
-        (LeanIMTPlusProof memory forged, uint256 fakeRoot) =
-            _forged(uint256(uint160(addr1)));
+        (LeanIMTPlusProof memory forged, uint256 fakeRoot) = _forged(uint256(uint160(addr1)));
 
         assertTrue(
-            LeanIMTPlus.verifyProof(forged),
-            "the forged proof is internally consistent"
+            LeanIMTPlus.verifyProof(forged), "the forged proof is internally consistent"
         );
         assertFalse(council.isKnownRoot(fakeRoot, type(uint256).max));
         assertFalse(
-            council.verifyProofAgainstHistoricalRoot(
-                forged, fakeRoot, type(uint256).max
-            )
+            council.verifyProofAgainstHistoricalRoot(forged, fakeRoot, type(uint256).max)
         );
         assertFalse(council.verifyNonMembershipProof(forged));
     }
@@ -103,10 +88,7 @@ contract RootHistoryTest is CouncilFixture {
         vm.warp(T0 + 10);
         _blacklist(addr2);
 
-        assertFalse(
-            council.verifyNonMembershipProof(proof),
-            "no longer the current root"
-        );
+        assertFalse(council.verifyNonMembershipProof(proof), "no longer the current root");
         assertFalse(council.verifyProofAgainstHistoricalRoot(proof, root, 0));
         assertTrue(council.verifyProofAgainstHistoricalRoot(proof, root, 1));
     }
@@ -117,9 +99,7 @@ contract RootHistoryTest is CouncilFixture {
         LeanIMTPlusProof memory proof = _proofOfFifty(root);
 
         assertFalse(
-            council.verifyProofAgainstHistoricalRoot(
-                proof, root + 1, type(uint256).max
-            )
+            council.verifyProofAgainstHistoricalRoot(proof, root + 1, type(uint256).max)
         );
     }
 
@@ -131,19 +111,13 @@ contract RootHistoryTest is CouncilFixture {
         _blacklist(addr2);
         _blacklist(addr3);
         assertTrue(
-            council.verifyProofAgainstHistoricalRoot(
-                proof, root, type(uint256).max
-            ),
+            council.verifyProofAgainstHistoricalRoot(proof, root, type(uint256).max),
             "still in the ring"
         );
 
         _blacklist(address(0x400));
         assertFalse(council.isKnownRoot(root, type(uint256).max));
-        assertFalse(
-            council.verifyProofAgainstHistoricalRoot(
-                proof, root, type(uint256).max
-            )
-        );
+        assertFalse(council.verifyProofAgainstHistoricalRoot(proof, root, type(uint256).max));
         (uint64 appliedAt, uint64 supersededAt) = council.rootTimestamp(root);
         assertEq(appliedAt, 0);
         assertEq(supersededAt, 0);
@@ -176,8 +150,7 @@ contract RootHistoryTest is CouncilFixture {
     function test_RingKeepsTheLastThreeRootsOldestFirst() public {
         uint256[] memory roots = new uint256[](5);
         for (uint256 i = 0; i < 5; i++) {
-            roots[i] =
-                _recordedRoots(_createList(address(uint160(0x100 * (i + 1)))));
+            roots[i] = _recordedRoots(_createList(address(uint160(0x100 * (i + 1)))));
             uint256 expectedLength = i + 1 < 3 ? i + 1 : 3;
             assertEq(council.getRootHistory().length, expectedLength);
         }
@@ -227,18 +200,15 @@ contract RootHistoryTest is CouncilFixture {
 
         vm.warp(T0 + 50 + staleness);
         assertTrue(
-            council.isKnownRoot(first, staleness),
-            "exactly at supersededAt + maxStaleness"
+            council.isKnownRoot(first, staleness), "exactly at supersededAt + maxStaleness"
         );
         vm.warp(T0 + 50 + staleness + 1);
         assertFalse(council.isKnownRoot(first, staleness), "one second later");
     }
 
-    function testFuzz_StalenessWindow(
-        uint256 staleness,
-        uint256 elapsed,
-        uint64 supersededAt
-    ) public {
+    function testFuzz_StalenessWindow(uint256 staleness, uint256 elapsed, uint64 supersededAt)
+        public
+    {
         staleness = bound(staleness, 0, type(uint64).max);
         supersededAt = uint64(bound(supersededAt, T0, type(uint64).max / 2));
         elapsed = bound(elapsed, 0, type(uint64).max);
@@ -252,24 +222,18 @@ contract RootHistoryTest is CouncilFixture {
         bool expected = staleness != 0 && elapsed <= staleness;
         assertEq(council.isKnownRoot(first, staleness), expected);
         assertTrue(
-            council.isKnownRoot(council.getRoot(), staleness),
-            "current root is always known"
+            council.isKnownRoot(council.getRoot(), staleness), "current root is always known"
         );
     }
 
-    function testFuzz_CurrentRootNeverExpires(uint256 later, uint256 staleness)
-        public
-    {
+    function testFuzz_CurrentRootNeverExpires(uint256 later, uint256 staleness) public {
         _blacklist(addr1);
         vm.warp(T0 + bound(later, 0, type(uint64).max));
 
         assertTrue(council.isKnownRoot(council.getRoot(), staleness));
     }
 
-    function testFuzz_UnknownRootIsNeverAccepted(
-        uint256 root,
-        uint256 staleness
-    ) public {
+    function testFuzz_UnknownRootIsNeverAccepted(uint256 root, uint256 staleness) public {
         _blacklistAll(_range(0x100, 0x100, 3));
         vm.assume(root != council.getRoot());
 
@@ -286,13 +250,9 @@ contract RootHistoryTest is CouncilFixture {
         _executeAdd(requestId, list);
         Vm.Log[] memory logs = vm.getRecordedLogs();
 
+        assertEq(_count(logs, IBlacklist.RootUpdated.selector), 1, "one RootUpdated");
         assertEq(
-            _count(logs, IBlacklist.RootUpdated.selector), 1, "one RootUpdated"
-        );
-        assertEq(
-            _count(logs, IBlacklist.LeafInserted.selector),
-            5,
-            "one LeafInserted per address"
+            _count(logs, IBlacklist.LeafInserted.selector), 5, "one LeafInserted per address"
         );
         assertEq(council.getRootHistory().length, 1);
     }
@@ -341,8 +301,7 @@ contract RootHistoryTest is CouncilFixture {
 
         assertEq(_count(logs, IBlacklist.RootUpdated.selector), 0);
         assertEq(council.getRootHistory().length, 1);
-        (uint64 appliedAfter, uint64 supersededAfter) =
-            council.rootTimestamp(root);
+        (uint64 appliedAfter, uint64 supersededAfter) = council.rootTimestamp(root);
         assertEq(appliedAfter, appliedAt);
         assertEq(supersededAfter, 0, "still the current root");
     }
@@ -378,16 +337,10 @@ contract RootHistoryTest is CouncilFixture {
             requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0)
         );
         used = before - gasleft();
-        emit log_named_uint(
-            "gas of a 1-address add with a full root ring", used
-        );
+        emit log_named_uint("gas of a 1-address add with a full root ring", used);
     }
 
-    function _count(Vm.Log[] memory logs, bytes32 topic0)
-        private
-        pure
-        returns (uint256 n)
-    {
+    function _count(Vm.Log[] memory logs, bytes32 topic0) private pure returns (uint256 n) {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].topics[0] == topic0) {
                 n++;
