@@ -35,7 +35,7 @@ forge build
 Chain names `mainnet`, `sepolia` and `arbitrum` resolve through `foundry.toml`.
 
 ```bash
-$ forge script script/DeployCouncil.s.sol:DeployCouncil     --rpc-url sepolia --private-key $PRIVATE_KEY --broadcast
+$ forge script script/DeployCouncilKleros.s.sol:DeployCouncilKleros     --rpc-url sepolia --private-key $PRIVATE_KEY --broadcast
 ```
 
 ### Verify
@@ -44,7 +44,7 @@ Verify the contracts in Etherscan by adding `--verify`:
 
 ```bash
 # Verify during deployment
-forge script script/DeployCouncil.s.sol:DeployCouncil --rpc-url sepolia --private-key $PRIVATE_KEY --broadcast --verify
+forge script script/DeployCouncilKleros.s.sol:DeployCouncilKleros --rpc-url sepolia --private-key $PRIVATE_KEY --broadcast --verify
 
 # Verify an existing deployment
 forge verify-contract <council_address> src/Council.sol:Council --chain sepolia --constructor-args <encoded_constructor_args> --watch

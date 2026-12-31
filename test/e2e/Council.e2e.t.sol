@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
+import {CouncilFixture} from "../fixtures/CouncilFixture.sol";
 import {console} from "forge-std/console.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
 
 /// @title CouncilE2ETest
-/// @notice End-to-end flows through request, Kleros ruling and chunked
-/// blacklist execution
+/// @notice End-to-end flows through request, Kleros ruling and chunked execution
 contract CouncilE2ETest is CouncilFixture {
     function test_E2E_MixedRequestCanRemoveAndAddInSameExecution() public {
         _blacklist(addr1);

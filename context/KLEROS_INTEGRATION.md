@@ -226,9 +226,9 @@ tolerance. `verifyProofAgainstHistoricalRoot(proof, root, maxStaleness)` require
 - Kleros-gated deployment is Arbitrum only until Kleros V2 is deployed on Ethereum mainnet (planned, see above).
 
 ## 4. Deploying
-`script/DeployCouncil.s.sol` env vars: `KLEROS_CORE`, `KLEROS_EVIDENCE_MODULE`, `KLEROS_COURT_ID`,
-`KLEROS_MIN_JURORS`, `KLEROS_DISPUTE_KIT_ID`, `REQUEST_TEMPLATE_ID`.
-Then ask Kleros to whitelist the Council address if the arbitrable whitelist is enabled.
+1. Check [CouncilDeployment](../script/CouncilDeployment.sol) and set up the required kleros variables from a production deployment (`core` and `module`) and configure the constant values of the template
+2. Deploy the Council protocol
+3. Ask Kleros to whitelist the Council address if the arbitrable whitelist is enabled.
 
 ## 5. Tests
 `test/Disputes.t.sol` (requests, rulings, governance), `test/Blacklist.t.sol` (chunk verification, skips, tree) and
