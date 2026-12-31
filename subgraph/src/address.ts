@@ -62,7 +62,7 @@ export function saveAddressStatusChange(
   statusChangeEvent.save();
 }
 
-function toActionType(actionType: i32): string {
+function toActionType(actionType: number): string {
   if (actionType == ACTION_NONE) {
     return ACTION_TYPE_NONE;
   }

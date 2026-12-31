@@ -1,0 +1,20 @@
+[fmt]
+# Rule 6: Enforce a maximum line length to avoid long horizontal expressions.
+printWidth = 80
+semi = false
+
+[lint]
+typeAware = false
+
+[lint.rules]
+# Rule 1: Replace magic literals with strongly typed enums / named constants.
+"no-magic-numbers" = ["error", { ignore = [0, 1, -1], ignoreArrayIndexes = true, enforceConst = true }]
+
+# Rule 5: Use full, descriptive variable names (avoid single letters and abbreviations).
+"id-length" = ["error", { min = 2, properties = "always", exceptions = ["n"] }]
+
+# Rule 9: Keep functions focused (Single Responsibility Principle).
+"max-lines-per-function" = ["error", { max = 40, skipBlankLines = true, skipComments = true }]
+"max-statements" = ["error", { max = 15 }]
+"complexity" = ["error", { max = 8 }]
+"max-depth" = ["error", { max = 3 }]

@@ -91,3 +91,5 @@ When working on anything related to Kleros:
 9. Keep functions focused by enforcing the Single Responsibility Principle.
 
 10. Document why code exists; let readable code explain what it does.
+
+11. Avoid boilerplate code by creating reusable functions and following the DRY (Don't Repeat Yourself) principle to minimize redundancy when possible.
