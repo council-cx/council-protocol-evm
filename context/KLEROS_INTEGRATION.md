@@ -53,7 +53,7 @@ Addresses are copied from `lib/kleros-v2/contracts/README.md`; verify on the blo
 ## 2. Design
 
 New abstract contract `src/disputes/KlerosDisputes.sol` (implements `IArbitrableV2`), mixed into `Council`
-next to `PublicBlacklist` and `PrivateBlacklist`. Everything Kleros-related lives in `src/disputes/` (`KlerosDisputes`, `IDisputes`, `IEvidenceModule`); `src/blacklist/` knows nothing about disputes. The only link is the `_isListed` hook that `Council` implements.
+next to `PublicBlacklist` and `PrivateBlacklist`. Everything Kleros-related lives in `src/disputes/` (`KlerosDisputes`, `IDisputes`, `IEvidenceModule`); `src/blacklist/` knows nothing about disputes.
 
 ```
 requester --createRequest{value: fee}([{addr,actionType}], "/ipfs/Qm...")--> Council   (requestId N, status: Pending)

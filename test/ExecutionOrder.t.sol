@@ -15,10 +15,6 @@ contract ExecutionOrderTest is CouncilFixture {
         (,, seq,,,,,) = council.requests(requestId);
     }
 
-    function _isListed(address addr) private view returns (bool) {
-        return council.isBlacklisted(addr);
-    }
-
     /// @dev Calls `executeRequest` with placeholder add items: only the queue check can make it revert this way.
     function _tryAddOutOfOrder(uint256 requestId) private {
         uint256[] memory hints = new uint256[](1);
@@ -81,8 +77,8 @@ contract ExecutionOrderTest is CouncilFixture {
         assertEq(council.nextToExecute(), 2);
         _executeAdd(idB, b);
         assertEq(council.nextToExecute(), 3);
-        assertTrue(_isListed(addr1));
-        assertTrue(_isListed(addr2));
+        assertTrue(council.isBlacklisted(addr1));
+        assertTrue(council.isBlacklisted(addr2));
     }
 
     function test_OutOfOrderRemoveReverts() public {
@@ -96,8 +92,8 @@ contract ExecutionOrderTest is CouncilFixture {
 
         _executeRemove(first, _createList(addr1));
         _executeRemove(second, _createList(addr2));
-        assertFalse(_isListed(addr1));
-        assertFalse(_isListed(addr2));
+        assertFalse(council.isBlacklisted(addr1));
+        assertFalse(council.isBlacklisted(addr2));
     }
 
     function test_RulingOrderDecidesNotCreationOrder() public {
@@ -133,7 +129,7 @@ contract ExecutionOrderTest is CouncilFixture {
 
         _executeAdd(approved, _createList(addr2));
 
-        assertTrue(_isListed(addr2));
+        assertTrue(council.isBlacklisted(addr2));
         assertEq(council.nextToExecute(), 2);
     }
 
@@ -150,7 +146,7 @@ contract ExecutionOrderTest is CouncilFixture {
         _executeAddChunk(headId, head, 3, 4);
         assertEq(council.nextToExecute(), 2);
         _executeAdd(nextId, next);
-        assertTrue(_isListed(address(0x900)));
+        assertTrue(council.isBlacklisted(address(0x900)));
     }
 
     function test_FullySkippedHeadStillPassesTheTurn() public {
@@ -229,8 +225,8 @@ contract ExecutionOrderTest is CouncilFixture {
         _executeAdd(idA, a); // X is already listed: skipped
         _executeRemove(idC, _createList(X));
 
-        assertFalse(_isListed(X), "the last ruling (remove) wins");
-        assertTrue(_isListed(W));
+        assertFalse(council.isBlacklisted(X), "the last ruling (remove) wins");
+        assertTrue(council.isBlacklisted(W));
     }
 
     /// @dev Same requests, but A is the LAST ruling: its decision is the latest, so X ends listed.
@@ -247,10 +243,10 @@ contract ExecutionOrderTest is CouncilFixture {
 
         _tryAddOutOfOrder(idA);
         _executeRemove(idC, _createList(X));
-        assertFalse(_isListed(X));
+        assertFalse(council.isBlacklisted(X));
         _executeAdd(idA, a);
 
-        assertTrue(_isListed(X), "the last ruling (add) wins");
+        assertTrue(council.isBlacklisted(X), "the last ruling (add) wins");
     }
 
     // ---------------------------------------------------------------- Events
@@ -334,7 +330,7 @@ contract ExecutionOrderTest is CouncilFixture {
         assertEq(k, n);
         for (uint256 i = 0; i < n; i++) {
             for (uint256 j = 0; j < lists[i].length; j++) {
-                assertTrue(_isListed(lists[i][j]));
+                assertTrue(council.isBlacklisted(lists[i][j]));
             }
         }
     }
