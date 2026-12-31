@@ -72,8 +72,8 @@ h0 = keccak256(abi.encode(A, h1)) ← stored as request.remainingHash
 
 | Tx | Full request | Chunked |
 |---|---|---|
-| Tx1 | **Inputs:** <br>`chunk = [A, B, C, D]`<br>`remainingHash = 0x00...`<br><br>**Check:** <br>`_foldChunk([A,B,C,D], 0x00...) == h0` | **Inputs:** <br>`chunk = [A, B]`<br>`remainingHash = h2` <br>// (hash of tail `[C, D]`)<br><br>**Check:** `_foldChunk([A, B], h2) == h0` |
-| Tx2 |  | **Inputs:** <br>`chunk = [C, D]`<br>`remainingHash = 0x00...`<br><br>**Check:** `_foldChunk([C,D], 0x00...) == h2` |
+| Tx1 | **Inputs:** <br />`chunk = [A, B, C, D]`<br />`remainingHash = 0x00...`<br /><br />**Check:** <br />`_foldChunk([A,B,C,D], 0x00...) == h0` | **Inputs:** <br />`chunk = [A, B]`<br />`remainingHash = h2` <br />// (hash of tail `[C, D]`)<br /><br />**Check:** `_foldChunk([A, B], h2) == h0` |
+| Tx2 |  | **Inputs:** <br />`chunk = [C, D]`<br />`remainingHash = 0x00...`<br /><br />**Check:** `_foldChunk([C,D], 0x00...) == h2` |
 
 
 ## 3. Proof of innocence

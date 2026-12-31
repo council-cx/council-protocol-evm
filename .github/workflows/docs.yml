@@ -1,0 +1,51 @@
+name: deploy-docs
+description: Deploy the official docs for the Council EVM protocol
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy-docs:
+    concurrency:
+      group: pages
+      cancel-in-progress: true
+
+  permissions:
+    actions: write
+    contents: read
+    pages: write
+    id-token: write
+
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        working-directory: docs
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        working-directory: docs
+        run: bun run build
+
+      - name: Rename artifact directory
+        run: mv dist github-pages
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./github-pages
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

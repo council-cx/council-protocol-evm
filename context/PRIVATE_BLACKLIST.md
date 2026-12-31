@@ -198,7 +198,7 @@ contract Blacklist {
 
 ### For Multiple Tree Sizes
 
-> **Superseded (research, not yet adopted):** measurements show per-size circuits are not worth their artifact and ceremony cost, and this design does not scale past roughly 10M addresses. See [Scaling the Private Blacklist](/context/PRIVATE_BLACKLIST_SCALING).
+> **Superseded (research, not yet adopted):** measurements show per-size circuits are not worth their artifact and ceremony cost, and this design does not scale past roughly 10M addresses. See [Scaling the Private Blacklist](https://github.com/council-cx/council-protocol-evm/tree/main/context/scaling-research).
 
 As mentioned in the proposal, create separate circuits for different tree sizes:
 

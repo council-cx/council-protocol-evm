@@ -9,7 +9,7 @@ forge build
 
 cd docs
 
-npm install
+bun install
 
-npm run dev
+bun run dev
 ```

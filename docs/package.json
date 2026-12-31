@@ -2,14 +2,16 @@
   "type": "module",
   "scripts": {
     "sync": "node scripts/sync-context.mjs",
-    "dev": "npm run sync && vocs dev",
-    "build": "npm run sync && vocs build",
-    "preview": "vocs preview"
+    "dev": "bun run sync && bunx vocs dev",
+    "build": "bun run sync && bunx vocs build",
+    "preview": "bunx vocs preview",
+    "fmt": "bun fmt",
+    "lint": "bun lint"
   },
   "dependencies": {
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "vocs": "^2.14.1",
-    "waku": "^1.0.0-rc.5"
+    "waku": "1.0.0-rc.5"
   }
 }
