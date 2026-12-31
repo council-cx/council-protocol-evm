@@ -1,0 +1,104 @@
+type Request @entity(immutable: false) {
+  id: ID!
+  requestId: BigInt!
+  disputeId: BigInt!
+  requester: Bytes!
+  evidenceURI: String!
+  count: BigInt!
+  actionsHash: Bytes!
+  status: String!
+  createdAt: BigInt!
+  createdBlock: BigInt!
+  createdTransaction: Bytes!
+  consumedAt: BigInt
+  consumedBlock: BigInt
+  consumedTransaction: Bytes
+}
+
+type Address @entity(immutable: false) {
+  id: ID!
+  isBlacklisted: Boolean!
+  updatedAt: BigInt!
+  updatedBlock: BigInt!
+  updatedTransaction: Bytes!
+}
+
+type RequestCreatedEvent @entity(immutable: true) {
+  id: ID!
+  requestId: BigInt!
+  disputeId: BigInt!
+  requester: Bytes!
+  evidenceURI: String!
+  count: BigInt!
+  actionsHash: Bytes!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  transactionHash: Bytes!
+}
+
+type RequestConsumedEvent @entity(immutable: true) {
+  id: ID!
+  requestId: BigInt!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  transactionHash: Bytes!
+}
+
+type RequestActionEvent @entity(immutable: true) {
+  id: ID!
+  requestId: BigInt!
+  address: Bytes!
+  actionType: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  transactionHash: Bytes!
+}
+
+type AddressStatusChangeEvent @entity(immutable: true) {
+  id: ID!
+  address: Bytes!
+  status: String!
+  requestId: BigInt
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  transactionHash: Bytes!
+}
+
+type RootUpdatedEvent @entity(immutable: true) {
+  id: ID!
+  newRoot: BigInt!
+  oldRoot: BigInt!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  transactionHash: Bytes!
+}
+
+type LeafUpdatedEvent @entity(immutable: true) {
+  id: ID!
+  leafIndex: BigInt!
+  newRoot: BigInt!
+  updateType: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  transactionHash: Bytes!
+}
+
+type RulingEvent @entity(immutable: true) {
+  id: ID!
+  arbitrator: Bytes!
+  disputeId: BigInt!
+  ruling: String!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  transactionHash: Bytes!
+}
+
+type DisputeRequestEvent @entity(immutable: true) {
+  id: ID!
+  arbitrator: Bytes!
+  arbitratorDisputeId: BigInt!
+  templateId: BigInt!
+  blockNumber: BigInt!
+  blockTimestamp: BigInt!
+  transactionHash: Bytes!
+}

@@ -1,0 +1,16 @@
+{
+  "name": "council-subgraph",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "codegen": "bun graph codegen",
+    "build": "bun graph build"
+  },
+  "devDependencies": {
+    "@graphprotocol/graph-cli": "0.98.1"
+  },
+  "dependencies": {
+    "@graphprotocol/graph-ts": "0.38.2"
+  }
+}

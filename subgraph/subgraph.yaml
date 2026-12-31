@@ -1,0 +1,55 @@
+specVersion: 1.3.0
+indexerHints:
+  prune: auto
+schema:
+  file: ./schema.graphql
+dataSources:
+  - kind: ethereum
+    name: Council
+    network: arbitrum-sepolia
+    source:
+      address: "0x0000000000000000000000000000000000000000"
+      abi: Council
+      startBlock: 0
+    mapping:
+      kind: ethereum/events
+      apiVersion: 0.0.9
+      language: wasm/assemblyscript
+      entities:
+        - Request
+        - RequestCreatedEvent
+        - RequestConsumedEvent
+        - RequestActionEvent
+        - AddressStatusChangeEvent
+        - RootUpdatedEvent
+        - LeafUpdatedEvent
+        - RulingEvent
+        - DisputeRequestEvent
+        - Address
+      abis:
+        - name: Council
+          file: ./abis/Council.json
+      eventHandlers:
+        - event: RequestCreated(indexed uint256,indexed uint256,address,string,uint256,bytes32)
+          handler: handleRequestCreated
+        - event: RequestConsumed(indexed uint256)
+          handler: handleRequestConsumed
+        - event: AddressRequested(indexed uint256,indexed address,uint8)
+          handler: handleAddressRequested
+        - event: AddressSkipped(indexed uint256,indexed address)
+          handler: handleAddressSkipped
+        - event: AddressBlacklisted(indexed address)
+          handler: handleAddressBlacklisted
+        - event: AddressUnblacklisted(indexed address)
+          handler: handleAddressUnblacklisted
+        - event: RootUpdated(indexed uint256,indexed uint256)
+          handler: handleRootUpdated
+        - event: LeafInserted(indexed uint256,uint256)
+          handler: handleLeafInserted
+        - event: LeafRemoved(indexed uint256,uint256)
+          handler: handleLeafRemoved
+        - event: Ruling(indexed address,indexed uint256,uint256)
+          handler: handleRuling
+        - event: DisputeRequest(indexed address,indexed uint256,uint256)
+          handler: handleDisputeRequest
+      file: ./src/mapping.ts
