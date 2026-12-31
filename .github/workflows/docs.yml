@@ -1,5 +1,4 @@
 name: deploy-docs
-description: Deploy the official docs for the Council EVM protocol
 
 on:
   push:
@@ -12,11 +11,11 @@ jobs:
       group: pages
       cancel-in-progress: true
 
-  permissions:
-    actions: write
-    contents: read
-    pages: write
-    id-token: write
+    permissions:
+      actions: write
+      contents: read
+      pages: write
+      id-token: write
 
     runs-on: ubuntu-latest
     steps:
@@ -37,6 +36,7 @@ jobs:
         run: bun run build
 
       - name: Rename artifact directory
+        working-directory: docs
         run: mv dist github-pages
 
       - name: Setup Pages
@@ -45,7 +45,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: ./github-pages
+          path: ./docs/github-pages
 
       - id: deployment
         uses: actions/deploy-pages@v5
