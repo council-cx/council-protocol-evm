@@ -2,10 +2,11 @@
 pragma solidity ^0.8.13;
 
 import {Test} from "../../lib/forge-std/src/Test.sol";
-import {Council} from "src/Council.sol";
-import {IDisputes} from "src/disputes/IDisputes.sol";
 import {MockArbitrator} from "../mocks/MockArbitrator.sol";
 import {MockEvidenceModule} from "../mocks/MockEvidenceModule.sol";
+import {Council} from "src/Council.sol";
+import {IDisputes} from "src/disputes/IDisputes.sol";
+import {KlerosDisputes} from "src/disputes/KlerosDisputes.sol";
 
 /// @notice Shared deployment and helpers for the Council test suites.
 abstract contract CouncilFixture is Test {
@@ -23,8 +24,10 @@ abstract contract CouncilFixture is Test {
     address public addr2 = address(0x0000000000000000000000000000000000000200);
     address public addr3 = address(0x0000000000000000000000000000000000000300);
 
-    uint256[] private leafValues; // mirror of the tree's physical leaves; 0 = sentinel or tombstone
-    address internal executor; // caller used by the execution helpers; address(0) means this test contract
+    uint256[] private leafValues; // mirror of the tree's physical leaves; 0 =
+    // sentinel or tombstone
+    address internal executor; // caller used by the execution helpers;
+    // address(0) means this test contract
 
     function setUp() public virtual {
         arbitrator = new MockArbitrator();
@@ -32,7 +35,13 @@ abstract contract CouncilFixture is Test {
         cost = arbitrator.COST();
 
         bytes memory extraData = abi.encode(uint256(1), uint256(3), uint256(1));
-        council = new Council(arbitrator, evidenceModule, extraData, REQUEST_TEMPLATE_ID);
+        KlerosDisputes.DisputeConfig memory config = KlerosDisputes.DisputeConfig({
+            arbitrator: arbitrator,
+            evidenceModule: evidenceModule,
+            arbitratorExtraData: extraData,
+            requestTemplateId: REQUEST_TEMPLATE_ID
+        });
+        council = new Council(config);
 
         vm.deal(requester, 10 ether);
     }
@@ -51,7 +60,11 @@ abstract contract CouncilFixture is Test {
     }
 
     /// @dev `n` strictly ascending addresses: start, start + step, ...
-    function _range(uint160 start, uint160 step, uint256 n) internal pure returns (address[] memory list) {
+    function _range(uint160 start, uint160 step, uint256 n)
+        internal
+        pure
+        returns (address[] memory list)
+    {
         list = new address[](n);
 
         for (uint256 i = 0; i < n; i++) {
@@ -59,8 +72,13 @@ abstract contract CouncilFixture is Test {
         }
     }
 
-    /// @dev Pseudo-random strictly ascending list of 1..9 non-zero addresses derived from `seed`.
-    function _sortedList(uint256 seed, uint256 n) internal pure returns (address[] memory list) {
+    /// @dev Pseudo-random strictly ascending list of 1..9 non-zero addresses
+    /// derived from `seed`.
+    function _sortedList(uint256 seed, uint256 n)
+        internal
+        pure
+        returns (address[] memory list)
+    {
         list = new address[](bound(n, 1, 9));
         uint160 current = uint160(bound(seed, 1, 1e12));
 
@@ -72,7 +90,11 @@ abstract contract CouncilFixture is Test {
         }
     }
 
-    function _slice(address[] memory list, uint256 from, uint256 to) internal pure returns (address[] memory part) {
+    function _slice(address[] memory list, uint256 from, uint256 to)
+        internal
+        pure
+        returns (address[] memory part)
+    {
         part = new address[](to - from);
 
         for (uint256 i = from; i < to; i++) {
@@ -80,41 +102,64 @@ abstract contract CouncilFixture is Test {
         }
     }
 
-    function _items(address[] memory list, uint256[] memory indexes, IDisputes.ActionType actionType)
-        internal
-        pure
-        returns (IDisputes.Action[] memory items)
-    {
+    function _items(
+        address[] memory list,
+        uint256[] memory indexes,
+        IDisputes.ActionType actionType
+    ) internal pure returns (IDisputes.Action[] memory items) {
         require(list.length == indexes.length, "Length mismatch");
         items = new IDisputes.Action[](list.length);
 
         for (uint256 i = 0; i < list.length; i++) {
-            items[i] = IDisputes.Action({addr: list[i], requiredIndex: indexes[i], actionType: actionType});
+            items[i] = IDisputes.Action({
+                addr: list[i], requiredIndex: indexes[i], actionType: actionType
+            });
         }
     }
 
-    /// @dev Commitment to `actions[from:]`, same construction as the contract (bytes32(0) when `from == actions.length`).
-    function _hashFrom(IDisputes.Action[] memory actions, uint256 from) internal pure returns (bytes32 acc) {
+    /// @dev Commitment to `actions[from:]`, same construction as the contract
+    /// (bytes32(0) when `from == actions.length`).
+    function _hashFrom(IDisputes.Action[] memory actions, uint256 from)
+        internal
+        pure
+        returns (bytes32 acc)
+    {
         for (uint256 i = actions.length; i > from; i--) {
             acc = keccak256(abi.encode(actions[i - 1].addr, actions[i - 1].actionType, acc));
         }
     }
 
-    function _hashFromAdd(address[] memory list, uint256 from) internal pure returns (bytes32) {
+    function _hashFromAdd(address[] memory list, uint256 from)
+        internal
+        pure
+        returns (bytes32)
+    {
         return _hashFrom(_addActions(list), from);
     }
 
-    function _hashFromRemove(address[] memory list, uint256 from) internal pure returns (bytes32) {
+    function _hashFromRemove(address[] memory list, uint256 from)
+        internal
+        pure
+        returns (bytes32)
+    {
         return _hashFrom(_removeActions(list), from);
     }
 
     // ---------------------------------------------------------- Requests
 
-    function _addActions(address[] memory list) internal pure returns (IDisputes.Action[] memory actions) {
+    function _addActions(address[] memory list)
+        internal
+        pure
+        returns (IDisputes.Action[] memory actions)
+    {
         return _actions(list, IDisputes.ActionType.Add);
     }
 
-    function _removeActions(address[] memory list) internal pure returns (IDisputes.Action[] memory actions) {
+    function _removeActions(address[] memory list)
+        internal
+        pure
+        returns (IDisputes.Action[] memory actions)
+    {
         return _actions(list, IDisputes.ActionType.Remove);
     }
 
@@ -125,7 +170,8 @@ abstract contract CouncilFixture is Test {
     {
         actions = new IDisputes.Action[](list.length);
         for (uint256 i = 0; i < list.length; i++) {
-            actions[i] = IDisputes.Action({addr: list[i], requiredIndex: 0, actionType: actionType});
+            actions[i] =
+                IDisputes.Action({addr: list[i], requiredIndex: 0, actionType: actionType});
         }
     }
 
@@ -173,12 +219,23 @@ abstract contract CouncilFixture is Test {
         _executeRemoveChunk(requestId, list, 0, list.length);
     }
 
-    /// @dev Executes `list[from:to]` as one chunk, mirroring the skip rule to keep the leaf mirror exact.
-    function _executeAddChunk(uint256 requestId, address[] memory list, uint256 from, uint256 to) internal {
+    /// @dev Executes `list[from:to]` as one chunk, mirroring the skip rule to
+    /// keep the leaf mirror exact.
+    function _executeAddChunk(
+        uint256 requestId,
+        address[] memory list,
+        uint256 from,
+        uint256 to
+    ) internal {
         _executeChunk(requestId, list, from, to, IDisputes.ActionType.Add);
     }
 
-    function _executeRemoveChunk(uint256 requestId, address[] memory list, uint256 from, uint256 to) internal {
+    function _executeRemoveChunk(
+        uint256 requestId,
+        address[] memory list,
+        uint256 from,
+        uint256 to
+    ) internal {
         _executeChunk(requestId, list, from, to, IDisputes.ActionType.Remove);
     }
 
@@ -194,20 +251,30 @@ abstract contract CouncilFixture is Test {
         for (uint256 i = 0; i < chunk.length; i++) {
             bool listed = council.isBlacklisted(chunk[i]);
             if (actionType == IDisputes.ActionType.Add) {
-                if (listed) continue;
+                if (listed) {
+                    continue;
+                }
                 items[i] = IDisputes.Action({
-                    addr: chunk[i], requiredIndex: _mirrorInsert(chunk[i]), actionType: IDisputes.ActionType.Add
+                    addr: chunk[i],
+                    requiredIndex: _mirrorInsert(chunk[i]),
+                    actionType: IDisputes.ActionType.Add
                 });
             } else {
-                if (!listed) continue;
+                if (!listed) {
+                    continue;
+                }
                 items[i] = IDisputes.Action({
-                    addr: chunk[i], requiredIndex: _mirrorRemove(chunk[i]), actionType: IDisputes.ActionType.Remove
+                    addr: chunk[i],
+                    requiredIndex: _mirrorRemove(chunk[i]),
+                    actionType: IDisputes.ActionType.Remove
                 });
             }
         }
         for (uint256 i = 0; i < chunk.length; i++) {
             if (items[i].addr == address(0)) {
-                items[i] = IDisputes.Action({addr: chunk[i], requiredIndex: 0, actionType: actionType});
+                items[i] = IDisputes.Action({
+                    addr: chunk[i], requiredIndex: 0, actionType: actionType
+                });
             }
         }
         _asExecutor();
@@ -215,7 +282,9 @@ abstract contract CouncilFixture is Test {
     }
 
     function _asExecutor() private {
-        if (executor != address(0)) vm.prank(executor);
+        if (executor != address(0)) {
+            vm.prank(executor);
+        }
     }
 
     /// @dev Full add flow for a list of addresses that are not listed yet.
@@ -235,7 +304,8 @@ abstract contract CouncilFixture is Test {
 
     // ------------------------------------------------------- Tree mirror
 
-    /// @dev Predecessor (low leaf) of `value`: the active slot with the greatest value below it, else the sentinel.
+    /// @dev Predecessor (low leaf) of `value`: the active slot with the
+    /// greatest value below it, else the sentinel.
     function _predecessorIndex(uint256 value) private view returns (uint256 index) {
         uint256 best;
         for (uint256 i = 1; i < leafValues.length; i++) {
@@ -259,7 +329,9 @@ abstract contract CouncilFixture is Test {
     function _mirrorRemove(address addr) private returns (uint256 hint) {
         hint = _predecessorIndex(uint160(addr));
         for (uint256 i = 1; i < leafValues.length; i++) {
-            if (leafValues[i] == uint160(addr)) leafValues[i] = 0;
+            if (leafValues[i] == uint160(addr)) {
+                leafValues[i] = 0;
+            }
         }
     }
 }

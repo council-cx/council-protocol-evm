@@ -10,7 +10,34 @@ remappings = [
     "ds-test/=lib/kleros-v2/contracts/lib/solmate/lib/ds-test/src/"
 ]
 
-# See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
+[fmt]
+# Rule 5: explicit, full type names (`uint256` instead of `uint`).
+int_types = "long"
+# Rule 6: Enforce a maximum line length to avoid long horizontal expressions.
+line_length = 95
+wrap_comments = true
+# Rule 3/4: structure contracts and control-flow blocks across multiple lines.
+contract_new_lines = false
+single_line_statement_blocks = "multi"
+# Rule 10: document why code exists with consistent single-line NatSpec.
+docs_style = "line"
+# Rule 1: keep numeric literals readable and ordered.
+number_underscore = "thousands"
+sort_imports = true
+
+# Consistent whitespace and quoting.
+style = "space"
+tab_width = 4
+bracket_spacing = false
+quote_style = "double"
+
+[lint]
+# Rule 1: literal-instead-of-constant, custom-errors, named-struct-fields.
+# Rule 5: descriptive variable names
+# Rule 7: reentrancy, reentrancy-events and the default safety lints.
+# Rule 9: cyclomatic-complexity and focused-function gas/info lints.
+severity = ["high", "med", "low", "info", "gas"]
+lint_on_build = true
 
 [rpc_endpoints]
 mainnet = "${MAINNET_RPC_URL}"

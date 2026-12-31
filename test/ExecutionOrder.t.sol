@@ -2,11 +2,12 @@
 pragma solidity ^0.8.13;
 
 import {Vm} from "../lib/forge-std/src/Vm.sol";
-import {IDisputes} from "src/disputes/IDisputes.sol";
 import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
+import {IDisputes} from "src/disputes/IDisputes.sol";
 
 /// @title ExecutionOrderTest
-/// @notice Approved requests are executed one at a time, in the order of their final rulings
+/// @notice Approved requests are executed one at a time, in the order of their
+/// final rulings
 contract ExecutionOrderTest is CouncilFixture {
     address private constant X = address(0x500);
     address private constant W = address(0x600);
@@ -15,11 +16,13 @@ contract ExecutionOrderTest is CouncilFixture {
         (,, seq,,,,,) = council.requests(requestId);
     }
 
-    /// @dev Calls `executeRequest` with placeholder add items: only the queue check can make it revert this way.
+    /// @dev Calls `executeRequest` with placeholder add items: only the queue
+    /// check can make it revert this way.
     function _tryAddOutOfOrder(uint256 requestId) private {
         uint256[] memory hints = new uint256[](1);
-        IDisputes.Action[] memory chunk = _items(_createList(addr1), hints, IDisputes.ActionType.Add);
-        vm.expectRevert("Out of order");
+        IDisputes.Action[] memory chunk =
+            _items(_createList(addr1), hints, IDisputes.ActionType.Add);
+        vm.expectRevert(IDisputes.OutOfOrder.selector);
         council.executeRequest(requestId, chunk, bytes32(0));
     }
 
@@ -87,8 +90,12 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256 second = _approveRemove(_createList(addr2));
         uint256[] memory hints = new uint256[](1);
 
-        vm.expectRevert("Out of order");
-        council.executeRequest(second, _items(_createList(addr2), hints, IDisputes.ActionType.Remove), bytes32(0));
+        vm.expectRevert(IDisputes.OutOfOrder.selector);
+        council.executeRequest(
+            second,
+            _items(_createList(addr2), hints, IDisputes.ActionType.Remove),
+            bytes32(0)
+        );
 
         _executeRemove(first, _createList(addr1));
         _executeRemove(second, _createList(addr2));
@@ -187,23 +194,31 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256 id = _blacklist(addr1);
         uint256[] memory hints = new uint256[](1);
 
-        vm.expectRevert("No positive ruling");
-        council.executeRequest(id, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+        vm.expectRevert(IDisputes.NoPositiveRuling.selector);
+        council.executeRequest(
+            id, _items(list, hints, IDisputes.ActionType.Add), bytes32(0)
+        );
     }
 
     function test_UnapprovedRequestIsNeverFirstInQueue() public {
-        // a pending request has approvalSeq 0 and nextToExecute is at least 1: status check comes first anyway
+        // a pending request has approvalSeq 0 and nextToExecute is at least 1:
+        // status check comes first anyway
         uint256 id = _requestAdd(_createList(addr1));
         uint256[] memory hints = new uint256[](1);
 
-        vm.expectRevert("No positive ruling");
-        council.executeRequest(id, _items(_createList(addr1), hints, IDisputes.ActionType.Add), bytes32(0));
+        vm.expectRevert(IDisputes.NoPositiveRuling.selector);
+        council.executeRequest(
+            id,
+            _items(_createList(addr1), hints, IDisputes.ActionType.Add),
+            bytes32(0)
+        );
     }
 
     // ------------------------------------------------- Stale approval scenario
 
-    /// @dev Z lists X and W. A (add X) was created before X was listed and is approved after Z. C removes X later.
-    /// A's ruling precedes C's, so C is the last word: X must end unlisted. Without the queue, C executes first
+    /// @dev Z lists X and W. A (add X) was created before X was listed and is
+    /// approved after Z. C removes X later. A's ruling precedes C's, so C is
+    /// the last word: X must end unlisted. Without the queue, C executes first
     /// and A would then re-list X.
     function test_StaleApprovalCannotRelistAfterALaterRemoval() public {
         address[] memory a = _createList(X);
@@ -213,14 +228,20 @@ contract ExecutionOrderTest is CouncilFixture {
 
         _rule(idZ, IDisputes.DisputeRuling.Accept);
         _executeAdd(idZ, z);
-        _rule(idA, IDisputes.DisputeRuling.Accept); // approved, not executed yet
+        _rule(idA, IDisputes.DisputeRuling.Accept); // approved, not executed
+        // yet
 
-        uint256 idC = _approveRemove(_createList(X)); // X is listed, so the removal can be requested
+        uint256 idC = _approveRemove(_createList(X)); // X is listed, so the
+        // removal can be requested
         assertEq(_seq(idC), 3);
 
         uint256[] memory hints = new uint256[](1);
-        vm.expectRevert("Out of order");
-        council.executeRequest(idC, _items(_createList(X), hints, IDisputes.ActionType.Remove), bytes32(0)); // C cannot jump ahead of A
+        vm.expectRevert(IDisputes.OutOfOrder.selector);
+        council.executeRequest(
+            idC,
+            _items(_createList(X), hints, IDisputes.ActionType.Remove),
+            bytes32(0)
+        ); // C cannot jump ahead of A
 
         _executeAdd(idA, a); // X is already listed: skipped
         _executeRemove(idC, _createList(X));
@@ -229,7 +250,8 @@ contract ExecutionOrderTest is CouncilFixture {
         assertTrue(council.isBlacklisted(W));
     }
 
-    /// @dev Same requests, but A is the LAST ruling: its decision is the latest, so X ends listed.
+    /// @dev Same requests, but A is the LAST ruling: its decision is the
+    /// latest, so X ends listed.
     function test_RequestRuledLastWinsEvenIfCreatedFirst() public {
         address[] memory a = _createList(X);
         address[] memory z = _createList(X, W);
@@ -265,7 +287,9 @@ contract ExecutionOrderTest is CouncilFixture {
         uint256[] memory consumed = new uint256[](2);
         uint256 n;
         for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == IDisputes.RequestConsumed.selector) consumed[n++] = uint256(logs[i].topics[1]);
+            if (logs[i].topics[0] == IDisputes.RequestConsumed.selector) {
+                consumed[n++] = uint256(logs[i].topics[1]);
+            }
         }
         assertEq(n, 2);
         assertEq(consumed[0], second);
@@ -292,7 +316,10 @@ contract ExecutionOrderTest is CouncilFixture {
     // ------------------------------------------------------------------ Fuzz
 
     /// forge-config: default.fuzz.runs = 32
-    function testFuzz_RandomRulingOrderAndChunkSplitsExecuteInRulingOrder(uint256 seed, uint256 n) public {
+    function testFuzz_RandomRulingOrderAndChunkSplitsExecuteInRulingOrder(
+        uint256 seed,
+        uint256 n
+    ) public {
         n = bound(n, 2, 5);
         address[][] memory lists = new address[][](n);
         uint256[] memory ids = new uint256[](n);
@@ -313,8 +340,13 @@ contract ExecutionOrderTest is CouncilFixture {
         vm.recordLogs();
         for (uint256 pos = 0; pos < n; pos++) {
             uint256 id = ids[order[pos]];
-            if (pos + 1 < n) _tryAddOutOfOrder(ids[order[n - 1]]); // anyone behind the head must wait
-            _executeInRandomChunks(id, lists[order[pos]], uint256(keccak256(abi.encode(seed, pos))));
+            if (pos + 1 < n) {
+                _tryAddOutOfOrder(ids[order[n - 1]]); // anyone behind the head
+                // must wait
+            }
+            _executeInRandomChunks(
+                id, lists[order[pos]], uint256(keccak256(abi.encode(seed, pos)))
+            );
 
             (IDisputes.RequestStatus status,,,,,,,) = council.requests(id);
             assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
@@ -324,8 +356,14 @@ contract ExecutionOrderTest is CouncilFixture {
 
         uint256 k;
         for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] != IDisputes.RequestConsumed.selector) continue;
-            assertEq(uint256(logs[i].topics[1]), ids[order[k++]], "consumed in ruling order");
+            if (logs[i].topics[0] != IDisputes.RequestConsumed.selector) {
+                continue;
+            }
+            assertEq(
+                uint256(logs[i].topics[1]),
+                ids[order[k++]],
+                "consumed in ruling order"
+            );
         }
         assertEq(k, n);
         for (uint256 i = 0; i < n; i++) {
@@ -335,18 +373,28 @@ contract ExecutionOrderTest is CouncilFixture {
         }
     }
 
-    function _executeInRandomChunks(uint256 id, address[] memory list, uint256 seed) private {
+    function _executeInRandomChunks(
+        uint256 id,
+        address[] memory list,
+        uint256 seed
+    ) private {
         uint256 from;
         uint256 step;
         while (from < list.length) {
-            uint256 size = 1 + (uint256(keccak256(abi.encode(seed, step++))) % (list.length - from));
+            uint256 size = 1
+                + (uint256(keccak256(abi.encode(seed, step++)))
+                    % (list.length - from));
             _executeAddChunk(id, list, from, from + size);
             from += size;
         }
     }
 
     /// @dev Fisher-Yates shuffle of 0..n-1 driven by `seed`.
-    function _permutation(uint256 seed, uint256 n) private pure returns (uint256[] memory order) {
+    function _permutation(uint256 seed, uint256 n)
+        private
+        pure
+        returns (uint256[] memory order)
+    {
         order = new uint256[](n);
         for (uint256 i = 0; i < n; i++) {
             order[i] = i;

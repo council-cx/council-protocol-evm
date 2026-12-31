@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
+import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 import {IBlacklist} from "src/blacklist/IBlacklist.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 
 /// @title PublicBlacklistTest
 /// @notice Tests focused on public blacklist state and execution gating.
@@ -79,10 +79,16 @@ contract PublicBlacklistTest is CouncilFixture {
 
         executor = stranger;
 
-        vm.expectRevert("No positive ruling");
-        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
-        vm.expectRevert("No positive ruling");
-        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Remove), bytes32(0));
+        vm.expectRevert(IDisputes.NoPositiveRuling.selector);
+        council.executeRequest(
+            requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0)
+        );
+        vm.expectRevert(IDisputes.NoPositiveRuling.selector);
+        council.executeRequest(
+            requestId,
+            _items(list, hints, IDisputes.ActionType.Remove),
+            bytes32(0)
+        );
 
         executor = address(0);
     }
@@ -92,8 +98,10 @@ contract PublicBlacklistTest is CouncilFixture {
         uint256 requestId = _requestAdd(list);
         uint256[] memory hints = new uint256[](1);
 
-        vm.expectRevert("No positive ruling");
-        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+        vm.expectRevert(IDisputes.NoPositiveRuling.selector);
+        council.executeRequest(
+            requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0)
+        );
     }
 
     function test_CannotExecuteRejectedOrRefusedRequest() public {
@@ -105,10 +113,14 @@ contract PublicBlacklistTest is CouncilFixture {
         _rule(refused, IDisputes.DisputeRuling.RefuseToArbitrate);
         _rule(rejected, IDisputes.DisputeRuling.Reject);
 
-        vm.expectRevert("No positive ruling");
-        council.executeRequest(rejected, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
-        vm.expectRevert("No positive ruling");
-        council.executeRequest(refused, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+        vm.expectRevert(IDisputes.NoPositiveRuling.selector);
+        council.executeRequest(
+            rejected, _items(list, hints, IDisputes.ActionType.Add), bytes32(0)
+        );
+        vm.expectRevert(IDisputes.NoPositiveRuling.selector);
+        council.executeRequest(
+            refused, _items(list, hints, IDisputes.ActionType.Add), bytes32(0)
+        );
 
         assertFalse(council.isBlacklisted(addr1));
     }
@@ -119,8 +131,10 @@ contract PublicBlacklistTest is CouncilFixture {
         uint256 requestId = _blacklist(addr1);
         uint256[] memory hints = new uint256[](1);
 
-        vm.expectRevert("No positive ruling");
-        council.executeRequest(requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0));
+        vm.expectRevert(IDisputes.NoPositiveRuling.selector);
+        council.executeRequest(
+            requestId, _items(list, hints, IDisputes.ActionType.Add), bytes32(0)
+        );
 
         (IDisputes.RequestStatus status,,,,,,,) = council.requests(requestId);
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Executed));
@@ -130,8 +144,14 @@ contract PublicBlacklistTest is CouncilFixture {
         address[] memory list = _createList(addr1, addr2);
         uint256 requestId = _blacklistAll(list);
 
-        (,, uint64 approvalSeq, uint32 count, uint32 cursor,, bytes32 actionsHash, bytes32 remainingHash) =
-            council.requests(requestId);
+        (
+            ,,
+            uint64 approvalSeq,
+            uint32 count,
+            uint32 cursor,,
+            bytes32 actionsHash,
+            bytes32 remainingHash
+        ) = council.requests(requestId);
 
         assertEq(approvalSeq, 1);
         assertEq(count, 2);

@@ -2,15 +2,17 @@
 pragma solidity ^0.8.13;
 
 import {Vm} from "../lib/forge-std/src/Vm.sol";
+import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
+import {IArbitrableV2} from "@kleros/arbitration/interfaces/IArbitrableV2.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {IArbitrableV2} from "@kleros/arbitration/interfaces/IArbitrableV2.sol";
-import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 
 /// @title DisputesTest
 /// @notice Tests for the Kleros dispute flow: requests, rulings and governance
 contract DisputesTest is CouncilFixture {
-    event Evidence(uint256 indexed _arbitratorDisputeID, address indexed _party, string _evidence);
+    event Evidence(
+        uint256 indexed _arbitratorDisputeID, address indexed _party, string _evidence
+    );
 
     // ------------------------------------------------------------- Requests
 
@@ -52,14 +54,14 @@ contract DisputesTest is CouncilFixture {
         uint256 disputeID = arbitrator.nextDisputeID();
         bytes32 listHash = _hashFromRemove(list, 0);
 
-        vm.expectEmit(true, true, false, false, address(evidenceModule));
-        emit Evidence(disputeID, address(council), "");
         vm.expectEmit(true, true, true, true, address(council));
         emit IDisputes.RequestCreated(2, disputeID, requester, EVIDENCE, 2, listHash);
         vm.expectEmit(true, true, false, true, address(council));
         emit IDisputes.AddressRequested(2, addr1, IDisputes.ActionType.Remove);
         vm.expectEmit(true, true, false, true, address(council));
         emit IDisputes.AddressRequested(2, addr3, IDisputes.ActionType.Remove);
+        vm.expectEmit(true, true, false, false, address(evidenceModule));
+        emit Evidence(disputeID, address(council), "");
 
         _requestRemove(list);
     }
@@ -72,7 +74,9 @@ contract DisputesTest is CouncilFixture {
 
         string memory evidence;
         for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].emitter == address(evidenceModule)) evidence = abi.decode(logs[i].data, (string));
+            if (logs[i].emitter == address(evidenceModule)) {
+                evidence = abi.decode(logs[i].data, (string));
+            }
         }
 
         assertEq(
@@ -138,51 +142,51 @@ contract DisputesTest is CouncilFixture {
     function test_CannotRequestEmptyList() public {
         address[] memory list = new address[](0);
         vm.prank(requester);
-        vm.expectRevert("Empty request");
+        vm.expectRevert(IDisputes.EmptyRequest.selector);
         council.createRequest{value: cost}(_addActions(list), EVIDENCE);
 
         vm.prank(requester);
-        vm.expectRevert("Empty request");
+        vm.expectRevert(IDisputes.EmptyRequest.selector);
         council.createRequest{value: cost}(_removeActions(list), EVIDENCE);
     }
 
     function test_CannotRequestOversizedList() public {
         address[] memory list = _range(0x1000, 1, council.MAX_ADDRESSES_PER_REQUEST() + 1);
         vm.prank(requester);
-        vm.expectRevert("Too many addresses");
+        vm.expectRevert(IDisputes.TooManyAddresses.selector);
         council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
     function test_CannotRequestZeroAddress() public {
         address[] memory list = _createList(address(0), addr1);
         vm.prank(requester);
-        vm.expectRevert("Zero address at start of the list");
+        vm.expectRevert(IDisputes.ZeroAddress.selector);
         council.createRequest{value: cost}(_addActions(list), EVIDENCE);
 
         list = _createList(address(0));
         vm.prank(requester);
-        vm.expectRevert("Zero address at start of the list");
+        vm.expectRevert(IDisputes.ZeroAddress.selector);
         council.createRequest{value: cost}(_removeActions(list), EVIDENCE);
     }
 
     function test_CannotRequestUnsortedList() public {
         address[] memory list = _createList(addr2, addr1);
         vm.prank(requester);
-        vm.expectRevert("Addresses not strictly ascending");
+        vm.expectRevert(IDisputes.AddressesNotStrictlyAscending.selector);
         council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
     function test_CannotRequestDuplicateAddress() public {
         address[] memory list = _createList(addr1, addr1);
         vm.prank(requester);
-        vm.expectRevert("Addresses not strictly ascending");
+        vm.expectRevert(IDisputes.AddressesNotStrictlyAscending.selector);
         council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
     function test_CannotRequestWithEmptyEvidence() public {
         address[] memory list = _createList(addr1);
         vm.prank(requester);
-        vm.expectRevert("Empty evidence");
+        vm.expectRevert(IDisputes.EmptyEvidence.selector);
         council.createRequest{value: cost}(_addActions(list), "");
     }
 
@@ -191,7 +195,7 @@ contract DisputesTest is CouncilFixture {
         string[3] memory bad = ['/ipfs/Qm"x', "/ipfs/Qm\\x", "/ipfs/Qm\nx"];
         for (uint256 i = 0; i < bad.length; i++) {
             vm.prank(requester);
-            vm.expectRevert("Invalid evidence URI");
+            vm.expectRevert(IDisputes.InvalidEvidenceURI.selector);
             council.createRequest{value: cost}(_addActions(list), bad[i]);
         }
     }
@@ -206,7 +210,11 @@ contract DisputesTest is CouncilFixture {
         assertEq(council.requestCount(), 0);
     }
 
-    function testFuzz_CannotRequestListWithAnOrderViolation(uint256 seed, uint256 n, uint256 position) public {
+    function testFuzz_CannotRequestListWithAnOrderViolation(
+        uint256 seed,
+        uint256 n,
+        uint256 position
+    ) public {
         address[] memory list = _sortedList(seed, n);
         vm.assume(list.length >= 2);
         position = bound(position, 1, list.length - 1);
@@ -215,7 +223,7 @@ contract DisputesTest is CouncilFixture {
         list[position] = list[position - 1];
 
         vm.prank(requester);
-        vm.expectRevert("Addresses not strictly ascending");
+        vm.expectRevert(IDisputes.AddressesNotStrictlyAscending.selector);
         council.createRequest{value: cost}(_addActions(list), EVIDENCE);
     }
 
@@ -235,8 +243,12 @@ contract DisputesTest is CouncilFixture {
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
         _rule(requestId, IDisputes.DisputeRuling.Reject);
 
-        (IDisputes.RequestStatus status,,, uint32 count,, uint256 keptDisputeID, bytes32 actionsHash,) =
-            council.requests(requestId);
+        (
+            IDisputes.RequestStatus status,,,
+            uint32 count,,
+            uint256 keptDisputeID,
+            bytes32 actionsHash,
+        ) = council.requests(requestId);
 
         assertEq(uint256(status), uint256(IDisputes.RequestStatus.Rejected));
         assertEq(count, 2);
@@ -275,7 +287,9 @@ contract DisputesTest is CouncilFixture {
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.expectEmit(true, true, false, true, address(council));
-        emit IArbitrableV2.Ruling(arbitrator, disputeID, uint256(IDisputes.DisputeRuling.Accept));
+        emit IArbitrableV2.Ruling(
+            arbitrator, disputeID, uint256(IDisputes.DisputeRuling.Accept)
+        );
         arbitrator.giveRuling(disputeID, uint256(IDisputes.DisputeRuling.Accept));
     }
 
@@ -284,13 +298,13 @@ contract DisputesTest is CouncilFixture {
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
         vm.prank(stranger);
-        vm.expectRevert("Only arbitrator");
+        vm.expectRevert(IDisputes.OnlyArbitrator.selector);
         council.rule(disputeID, uint256(IDisputes.DisputeRuling.Accept));
     }
 
     function test_RuleRevertsOnUnknownDispute() public {
         vm.prank(address(arbitrator));
-        vm.expectRevert("No pending dispute");
+        vm.expectRevert(IDisputes.NoPendingDispute.selector);
         council.rule(42, uint256(IDisputes.DisputeRuling.Accept));
     }
 
@@ -299,7 +313,7 @@ contract DisputesTest is CouncilFixture {
         _rule(requestId, IDisputes.DisputeRuling.Accept);
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
-        vm.expectRevert("No pending dispute");
+        vm.expectRevert(IDisputes.NoPendingDispute.selector);
         arbitrator.giveRuling(disputeID, uint256(IDisputes.DisputeRuling.Reject));
     }
 
@@ -307,16 +321,18 @@ contract DisputesTest is CouncilFixture {
         uint256 requestId = _requestAdd(_createList(addr1));
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
-        vm.expectRevert("Ruling out of bounds");
+        vm.expectRevert(IDisputes.RulingOutOfBounds.selector);
         arbitrator.giveRuling(disputeID, uint256(IDisputes.DisputeRuling.Reject) + 1);
     }
 
     function test_InvalidActionTypeIsRejectedOnCreate() public {
         IDisputes.Action[] memory actions = new IDisputes.Action[](1);
-        actions[0] = IDisputes.Action({addr: addr1, requiredIndex: 0, actionType: IDisputes.ActionType.None});
+        actions[0] = IDisputes.Action({
+            addr: addr1, requiredIndex: 0, actionType: IDisputes.ActionType.None
+        });
 
         vm.prank(requester);
-        vm.expectRevert("Invalid action type");
+        vm.expectRevert(IDisputes.InvalidActionType.selector);
         council.createRequest{value: cost}(actions, EVIDENCE);
     }
 
@@ -338,7 +354,7 @@ contract DisputesTest is CouncilFixture {
         uint256 requestId = _requestAdd(_createList(addr1));
         (,,,,, uint256 disputeID,,) = council.requests(requestId);
 
-        vm.expectRevert("Ruling out of bounds");
+        vm.expectRevert(IDisputes.RulingOutOfBounds.selector);
         arbitrator.giveRuling(disputeID, ruling);
     }
 }

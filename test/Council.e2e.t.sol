@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
+import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 import {console} from "forge-std/console.sol";
 import {IDisputes} from "src/disputes/IDisputes.sol";
-import {CouncilFixture} from "./fixtures/CouncilFixture.sol";
 
 /// @title CouncilE2ETest
-/// @notice End-to-end flows through request, Kleros ruling and chunked blacklist execution
+/// @notice End-to-end flows through request, Kleros ruling and chunked
+/// blacklist execution
 contract CouncilE2ETest is CouncilFixture {
     function test_E2E_MixedRequestCanRemoveAndAddInSameExecution() public {
         _blacklist(addr1);
 
         IDisputes.Action[] memory actions = new IDisputes.Action[](2);
-        actions[0] = IDisputes.Action({addr: addr1, requiredIndex: 0, actionType: IDisputes.ActionType.Remove});
-        actions[1] = IDisputes.Action({addr: addr2, requiredIndex: 0, actionType: IDisputes.ActionType.Add});
+        actions[0] = IDisputes.Action({
+            addr: addr1, requiredIndex: 0, actionType: IDisputes.ActionType.Remove
+        });
+        actions[1] = IDisputes.Action({
+            addr: addr2, requiredIndex: 0, actionType: IDisputes.ActionType.Add
+        });
         uint256 requestId = _request(actions);
         _approve(requestId);
 
@@ -58,7 +63,7 @@ contract CouncilE2ETest is CouncilFixture {
         (IDisputes.RequestStatus removeStatus,,,,,,,) = council.requests(removeId);
         (IDisputes.RequestStatus addStatus,,,,,,,) = council.requests(addId);
         assertEq(uint256(removeStatus), uint256(IDisputes.RequestStatus.Executed));
-        assertEq(uint256(addStatus), uint256(IDisputes.RequestStatus.Executed)); // old record untouched
+        assertEq(uint256(addStatus), uint256(IDisputes.RequestStatus.Executed));
     }
 
     function test_E2E_ChunkedExecutionAcrossTransactionsAndCallers() public {
@@ -67,19 +72,22 @@ contract CouncilE2ETest is CouncilFixture {
 
         executor = stranger;
         _executeAddChunk(requestId, list, 0, 3);
-        (IDisputes.RequestStatus statusChunk1,,,, uint32 cursorChunk1,,,) = council.requests(requestId);
+        (IDisputes.RequestStatus statusChunk1,,,, uint32 cursorChunk1,,,) =
+            council.requests(requestId);
         assertEq(cursorChunk1, 3);
         assertEq(uint256(statusChunk1), uint256(IDisputes.RequestStatus.Approved));
 
         executor = requester;
         _executeAddChunk(requestId, list, 3, 4);
-        (IDisputes.RequestStatus statusChunk2,,,, uint32 cursorChunk2,,,) = council.requests(requestId);
+        (IDisputes.RequestStatus statusChunk2,,,, uint32 cursorChunk2,,,) =
+            council.requests(requestId);
         assertEq(cursorChunk2, 4);
         assertEq(uint256(statusChunk2), uint256(IDisputes.RequestStatus.Approved));
 
         executor = addr1;
         _executeAddChunk(requestId, list, 4, 7);
-        (IDisputes.RequestStatus statusChunk3,,,, uint32 cursorChunk3,,,) = council.requests(requestId);
+        (IDisputes.RequestStatus statusChunk3,,,, uint32 cursorChunk3,,,) =
+            council.requests(requestId);
         assertEq(cursorChunk3, 7);
         assertEq(uint256(statusChunk3), uint256(IDisputes.RequestStatus.Executed));
 
@@ -188,7 +196,8 @@ contract CouncilE2ETest is CouncilFixture {
         uint256 from;
         uint256 step;
         while (from < list.length) {
-            uint256 size = 1 + (uint256(keccak256(abi.encode(seed, step++))) % (list.length - from));
+            uint256 size =
+                1 + (uint256(keccak256(abi.encode(seed, step++))) % (list.length - from));
             executor = address(uint160(0x5000 + step)); // a different caller each time
             _executeAddChunk(requestId, list, from, from + size);
             from += size;
@@ -213,7 +222,9 @@ contract CouncilE2ETest is CouncilFixture {
 
         uint256 removeId = _approveRemove(list);
         uint256 half = list.length / 2;
-        if (half > 0) _executeRemoveChunk(removeId, list, 0, half);
+        if (half > 0) {
+            _executeRemoveChunk(removeId, list, 0, half);
+        }
         _executeRemoveChunk(removeId, list, half, list.length);
 
         (IDisputes.RequestStatus status,,,,,,,) = council.requests(removeId);
@@ -227,7 +238,7 @@ contract CouncilE2ETest is CouncilFixture {
 
     /// forge-config: default.fuzz.runs = 32
     function testFuzz_E2E_OverlappingRequestsAlwaysFinish(uint16 maskA, uint16 maskB) public {
-        maskA = uint16(bound(maskA, 1, 511)); // 9 bits: at most MAX_ADDRESSES_PER_REQUEST addresses
+        maskA = uint16(bound(maskA, 1, 511)); // 9 bits: at most MAX_ADDRESSES_PER_REQUEST
         maskB = uint16(bound(maskB, 1, 511));
         address[] memory a = _fromMask(maskA);
         address[] memory b = _fromMask(maskB);
@@ -246,12 +257,14 @@ contract CouncilE2ETest is CouncilFixture {
         }
     }
 
-    /// @dev Address `0x100 * (i + 1)` is in the list when bit `i` is set; the list stays ascending.
+    /// @dev Address `0x100 * (i + 1)` is in the list when bit `i` is set; list ascending.
     function _fromMask(uint16 mask) private pure returns (address[] memory list) {
         list = new address[](_popcount(mask));
         uint256 k;
         for (uint256 i = 0; i < 16; i++) {
-            if (mask & (1 << i) != 0) list[k++] = address(uint160(0x100 * (i + 1)));
+            if (mask & (1 << i) != 0) {
+                list[k++] = address(uint160(0x100 * (i + 1)));
+            }
         }
     }
 

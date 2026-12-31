@@ -4,21 +4,30 @@ pragma solidity ^0.8.13;
 import {FilledTreeFixture} from "../fixtures/FilledTreeFixture.sol";
 
 /// @title GasBenchTest
-/// @notice Reproduces the measurements behind `MAX_ADDRESSES_PER_REQUEST`. Does nothing unless BENCH_MAX is set:
-///   BENCH_MAX=100000 forge test --match-contract GasBenchTest -vv --gas-limit 9000000000000 --memory-limit 4294967296
-/// Prints rows "leaves,depth,addresses,scattered A,scattered B,contiguous" (gas of one full `add` transaction).
-/// Chunks are bounded by MAX_ADDRESSES_PER_REQUEST (the first derivation also used chunks up to 20, with the cap raised
-/// temporarily). Filling 100k leaves takes ~15 minutes and several GB of memory.
+/// @notice Reproduces the measurements behind `MAX_ADDRESSES_PER_REQUEST`. Does
+/// nothing unless BENCH_MAX is set: BENCH_MAX=100000 forge test
+/// --match-contract GasBenchTest -vv --gas-limit 9000000000000 --memory-limit
+/// 4294967296
+/// Prints rows "leaves,depth,addresses,scattered A,scattered B,contiguous" (gas
+/// of one full `add` transaction). Chunks are bounded by
+/// MAX_ADDRESSES_PER_REQUEST (the first derivation also used chunks up to 20,
+/// with the cap raised
+/// temporarily). Filling 100k leaves takes ~15 minutes and several GB of
+/// memory.
 contract GasBenchTest is FilledTreeFixture {
     function test_BenchAddGasBySizeAndDepth() public {
         uint256 maxFill = vm.envOr("BENCH_MAX", uint256(0));
-        uint256[8] memory sizes = [uint256(1000), 2000, 4000, 8000, 16000, 32000, 64000, 100000];
-        uint256[6] memory chunkSizes = [uint256(1), 2, 3, 5, 8, council.MAX_ADDRESSES_PER_REQUEST()];
+        uint256[8] memory sizes =
+            [uint256(1000), 2000, 4000, 8000, 16_000, 32_000, 64_000, 100_000];
+        uint256[6] memory chunkSizes =
+            [uint256(1), 2, 3, 5, 8, council.MAX_ADDRESSES_PER_REQUEST()];
 
         for (uint256 s = 0; s < sizes.length && sizes[s] <= maxFill; s++) {
             _fillTree(sizes[s]);
             uint256 depth;
-            while ((1 << depth) < filled + 1) depth++;
+            while ((1 << depth) < filled + 1) {
+                depth++;
+            }
             for (uint256 i = 0; i < chunkSizes.length; i++) {
                 uint256 n = chunkSizes[i];
                 emit log_named_string("row", _row(depth, n));

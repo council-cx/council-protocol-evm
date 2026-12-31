@@ -1,25 +1,39 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.13;
 
-import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
-import {IArbitrableV2} from "@kleros/arbitration/interfaces/IArbitrableV2.sol";
-import {IArbitratorV2} from "@kleros/arbitration/interfaces/IArbitratorV2.sol";
 import {IDisputes} from "./IDisputes.sol";
 import {IEvidenceModule} from "./IEvidenceModule.sol";
+import {IArbitrableV2} from "@kleros/arbitration/interfaces/IArbitrableV2.sol";
+import {IArbitratorV2} from "@kleros/arbitration/interfaces/IArbitratorV2.sol";
+import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 
 /// @title KlerosDisputes
-/// @notice Blacklist update requests for a set of addresses are arbitrated by a Kleros V2 court.
-/// @dev `rule()` only records the outcome. The mutation itself happens in `executeRequest` in chunks
+/// @notice Blacklist update requests for a set of addresses are arbitrated by a
+/// Kleros V2 court.
+/// @dev `rule()` only records the outcome. The mutation itself happens in
+/// `executeRequest` in chunks
 abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
+    struct DisputeConfig {
+        IArbitratorV2 arbitrator;
+        IEvidenceModule evidenceModule;
+        bytes arbitratorExtraData;
+        uint256 requestTemplateId;
+    }
+
     // 1 = accept the request, 2 = reject it. 0 = refused to rule
     uint256 public constant NUMBER_OF_CHOICES = 2;
     uint256 public constant MAX_ADDRESSES_PER_REQUEST = 9;
 
-    IArbitratorV2 public immutable arbitrator;
-    IEvidenceModule public immutable evidenceModule;
+    uint8 private constant MIN_PRINTABLE_ASCII = 0x20;
+    uint8 private constant DOUBLE_QUOTE = 0x22;
+    uint8 private constant BACKSLASH = 0x5c;
+    uint256 private constant BYTES32_HEX_LENGTH = 32;
 
-    bytes public arbitratorExtraData; // abi.encode(courtID, minJurors, disputeKitID)
-    uint256 public requestTemplateId;
+    IArbitratorV2 public immutable ARBITRATOR;
+    IEvidenceModule public immutable EVIDENCE_MODULE;
+
+    bytes public arbitratorExtraData; // abi.encode(courtID, minJurors,disputeKitID)
+    uint256 public immutable REQUEST_TEMPLATE_ID;
 
     uint256 public requestCount; // ids start at 1
     uint64 public approvedCount;
@@ -29,42 +43,43 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
     mapping(uint256 => uint256) public disputeToRequestId;
 
     /// @notice Initializes KlerosDispute contract
-    /// @param _arbitrator The arbitrator contract (KlerosCore) used for disputes
-    /// @param _evidenceModule The evidence module contract used for disputes
-    /// @param _arbitratorExtraData Extra data for the arbitrator
-    /// @param _requestTemplateId The template ID used for requests (add/remove actions)
-    constructor(
-        IArbitratorV2 _arbitrator,
-        IEvidenceModule _evidenceModule,
-        bytes memory _arbitratorExtraData,
-        uint256 _requestTemplateId
-    ) {
-        arbitrator = _arbitrator;
-        evidenceModule = _evidenceModule;
-        arbitratorExtraData = _arbitratorExtraData;
-        requestTemplateId = _requestTemplateId;
+    /// @param config The dispute configuration (arbitrator, evidence,extra data,template)
+    constructor(DisputeConfig memory config) {
+        ARBITRATOR = config.arbitrator;
+        EVIDENCE_MODULE = config.evidenceModule;
+        arbitratorExtraData = config.arbitratorExtraData;
+        REQUEST_TEMPLATE_ID = config.requestTemplateId;
     }
 
-    /// @notice Arbitrator callback. Must not revert on valid rulings or it would brick `executeRuling`.
+    /// @notice Arbitrator callback. Must not revert on valid rulings or it
+    /// would brick `executeRuling`.
     /// @dev Only callable by arbitrator (Kleros V2)
     /// @param _disputeID The ID of the dispute being ruled on
     /// @param _ruling The ruling given by the arbitrator
     function rule(uint256 _disputeID, uint256 _ruling) external override {
-        require(msg.sender == address(arbitrator), "Only arbitrator");
-        require(_ruling <= NUMBER_OF_CHOICES, "Ruling out of bounds");
+        if (msg.sender != address(ARBITRATOR)) {
+            revert OnlyArbitrator();
+        }
+        if (_ruling > NUMBER_OF_CHOICES) {
+            revert RulingOutOfBounds();
+        }
 
         Request storage request = requests[disputeToRequestId[_disputeID]];
-        require(request.status == RequestStatus.Pending && request.disputeID == _disputeID, "No pending dispute");
+        if (request.status != RequestStatus.Pending || request.disputeID != _disputeID) {
+            revert NoPendingDispute();
+        }
 
         if (_ruling == uint256(IDisputes.DisputeRuling.Accept)) {
             request.status = RequestStatus.Approved;
+
             approvedCount = approvedCount + 1;
             request.approvalSeq = approvedCount;
         } else {
-            request.status = RequestStatus.Rejected; // never enters the execution queue
+            request.status = RequestStatus.Rejected; // never enters the
+            // execution queue
         }
 
-        emit Ruling(arbitrator, _disputeID, _ruling);
+        emit Ruling(ARBITRATOR, _disputeID, _ruling);
     }
 
     /// @notice Opens a new request (add/remove actions)
@@ -79,19 +94,26 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         uint256 requestId = _storeRequest(numberOfActions, hashChain);
         uint256 disputeID = _createDispute(requestId);
 
-        evidenceModule.submitEvidence(disputeID, _evidenceJson(numberOfActions, hashChain, evidenceURI));
-
-        // forge-lint: disable-next-line(reentrancy-events)
-        emit RequestCreated(requestId, disputeID, msg.sender, evidenceURI, numberOfActions, hashChain);
+        // forge-lint: disable-next-item(reentrancy-events)
+        emit RequestCreated(
+            requestId, disputeID, msg.sender, evidenceURI, numberOfActions, hashChain
+        );
         _emitAddressRequestedEvent(requestId, actions);
+
+        EVIDENCE_MODULE.submitEvidence(
+            disputeID, _evidenceJson(numberOfActions, hashChain, evidenceURI)
+        );
     }
 
     /// @notice Store the new request data in the contract's state
     /// @dev requestCount starts at 1. Mapping prevents storage waste. 0 means non-existent
-    /// @param count The number of action items involved in the request
+    /// @param actionCount The number of action items involved in the request
     /// @param hashChain The hash of the action list
     /// @return requestId The ID of the stored request
-    function _storeRequest(uint256 count, bytes32 hashChain) private returns (uint256 requestId) {
+    function _storeRequest(uint256 actionCount, bytes32 hashChain)
+        private
+        returns (uint256 requestId)
+    {
         requestId = ++requestCount;
         Request storage request = requests[requestId];
 
@@ -99,7 +121,7 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         request.requester = msg.sender;
         // casting to 'uint32' is safe because the max number of actions is 9
         // forge-lint: disable-next-line(unsafe-typecast)
-        request.count = uint32(count);
+        request.count = uint32(actionCount);
         request.actionsHash = hashChain;
         request.remainingHash = hashChain;
     }
@@ -110,27 +132,40 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
     /// @param requestId The ID of the request for which to create a dispute
     /// @return disputeID The ID of the newly created dispute
     function _createDispute(uint256 requestId) private returns (uint256 disputeID) {
-        disputeID = arbitrator.createDispute{value: msg.value}(NUMBER_OF_CHOICES, arbitratorExtraData);
+        disputeID =
+            ARBITRATOR.createDispute{value: msg.value}(NUMBER_OF_CHOICES, arbitratorExtraData);
 
         requests[requestId].disputeID = disputeID;
         disputeToRequestId[disputeID] = requestId;
     }
 
     /// @notice Update request data to notify a chunk of the request was processed.
-    /// Marks the request as executed after the last chunk and hands the turn to the next approved.
+    /// Marks request as executed after the chunk and hands the turn to the next approved.
     /// @param requestId The ID of the request to advance
     /// @param chunk The current chunk of action items being processed
     /// @param remainingHash Hash of the addresses that follow the processed chunk
-    function _advanceRequest(uint256 requestId, Action[] calldata chunk, bytes32 remainingHash) internal {
+    function _advanceRequest(uint256 requestId, Action[] calldata chunk, bytes32 remainingHash)
+        internal
+    {
         Request storage request = requests[requestId];
 
-        require(request.status == RequestStatus.Approved, "No positive ruling");
-        require(request.approvalSeq == nextToExecute, "Out of order");
-        require(chunk.length > 0, "Empty chunk");
-        require(chunk.length <= request.count - request.cursor, "Chunk exceeds request");
-        require(_foldChunk(chunk, remainingHash) == request.remainingHash, "Chunk mismatch");
+        if (request.status != RequestStatus.Approved) {
+            revert NoPositiveRuling();
+        }
+        if (request.approvalSeq != nextToExecute) {
+            revert OutOfOrder();
+        }
+        if (chunk.length == 0) {
+            revert EmptyChunk();
+        }
+        if (chunk.length > request.count - request.cursor) {
+            revert ChunkExceedsRequest();
+        }
+        if (_foldChunk(chunk, remainingHash) != request.remainingHash) {
+            revert ChunkMismatch();
+        }
 
-        // casting to 'uint32' is safe because the max number of actions in a chunk is 9
+        // casting to 'uint32' is safe because the max number of actions in a chunk is 9.
         // forge-lint: disable-next-line(unsafe-typecast)
         request.cursor += uint32(chunk.length);
         request.remainingHash = remainingHash;
@@ -143,27 +178,37 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
         }
     }
 
-    /// @notice Check list from last to first ensuring strict ascending order by address
+    /// @notice Check list from last to first ensuring strict ascending order
     /// @param actions The list of action items to check
     /// @return The hash chain of the action items
     function _validateAndHash(Action[] calldata actions) private pure returns (bytes32) {
         uint256 numberOfActions = actions.length;
-        require(numberOfActions > 0, "Empty request");
-        require(numberOfActions <= MAX_ADDRESSES_PER_REQUEST, "Too many addresses");
-        require(actions[0].addr != address(0), "Zero address at start of the list");
+        if (numberOfActions == 0) {
+            revert EmptyRequest();
+        }
+        if (numberOfActions > MAX_ADDRESSES_PER_REQUEST) {
+            revert TooManyAddresses();
+        }
+        if (actions[0].addr == address(0)) {
+            revert ZeroAddress();
+        }
 
         bytes32 accumulator = bytes32(0);
 
-        for (uint256 i = numberOfActions; i > 0; i--) {
-            ActionType actionType = actions[i - 1].actionType;
-            address addr = actions[i - 1].addr;
+        for (uint256 position = numberOfActions; position > 0; position--) {
+            Action calldata action = actions[position - 1];
 
-            // forge-lint: disable-next-line(require-revert-in-loop)
-            require(actionType == ActionType.Add || actionType == ActionType.Remove, "Invalid action type");
-            // forge-lint: disable-next-line(require-revert-in-loop)
-            require(i == 1 || actions[i - 2].addr < addr, "Addresses not strictly ascending");
+            if (action.actionType != ActionType.Add && action.actionType != ActionType.Remove)
+            {
+                // forge-lint: disable-next-line(require-revert-in-loop)
+                revert InvalidActionType();
+            }
+            if (position != 1 && actions[position - 2].addr >= action.addr) {
+                // forge-lint: disable-next-line(require-revert-in-loop)
+                revert AddressesNotStrictlyAscending();
+            }
 
-            accumulator = keccak256(abi.encode(addr, actionType, accumulator));
+            accumulator = keccak256(abi.encode(action.addr, action.actionType, accumulator));
         }
 
         return accumulator;
@@ -173,9 +218,14 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
     /// @param chunk The chunk of action items to fold into the hash chain
     /// @param accumulator The current hash chain accumulator
     /// @return The updated hash chain after folding in the chunk
-    function _foldChunk(Action[] calldata chunk, bytes32 accumulator) private pure returns (bytes32) {
-        for (uint256 i = chunk.length; i > 0; i--) {
-            accumulator = keccak256(abi.encode(chunk[i - 1].addr, chunk[i - 1].actionType, accumulator));
+    function _foldChunk(Action[] calldata chunk, bytes32 accumulator)
+        private
+        pure
+        returns (bytes32)
+    {
+        for (uint256 position = chunk.length; position > 0; position--) {
+            Action calldata action = chunk[position - 1];
+            accumulator = keccak256(abi.encode(action.addr, action.actionType, accumulator));
         }
 
         return accumulator;
@@ -185,41 +235,56 @@ abstract contract KlerosDisputes is IDisputes, IArbitrableV2 {
     /// @param requestId The ID of the request for which addresses are requested
     /// @param actions The list of action items being requested
     function _emitAddressRequestedEvent(uint256 requestId, Action[] calldata actions) private {
-        for (uint256 i = 0; i < actions.length; i++) {
+        for (uint256 index = 0; index < actions.length; index++) {
+            Action calldata action = actions[index];
+
             // forge-lint: disable-next-line(reentrancy-events)
-            emit AddressRequested(requestId, actions[i].addr, actions[i].actionType);
+            emit AddressRequested(requestId, action.addr, action.actionType);
         }
     }
 
     /// @notice Check URI format is coherent and safe
-    /// @dev The URI is embedded in a JSON string, so reject quotes, backslashes and control bytes.
-    /// @param uri The URI string to validate for safety and coherence
-    function _requireSafeURI(string calldata uri) private pure {
-        bytes calldata b = bytes(uri);
-        require(b.length > 0, "Empty evidence");
+    /// @dev URI is embedded in a JSON string, so reject quotes, backslashes and control bytes.
+    /// @param evidenceURI The URI string to validate for safety and coherence
+    function _requireSafeURI(string calldata evidenceURI) private pure {
+        bytes calldata uriBytes = bytes(evidenceURI);
+        if (uriBytes.length == 0) {
+            revert EmptyEvidence();
+        }
 
-        for (uint256 i = 0; i < b.length; i++) {
-            // forge-lint: disable-next-line(require-revert-in-loop)
-            require(b[i] >= 0x20 && b[i] != 0x22 && b[i] != 0x5c, "Invalid evidence URI");
+        for (uint256 index = 0; index < uriBytes.length; index++) {
+            uint8 character = uint8(uriBytes[index]);
+            bool isUnsafe = character < MIN_PRINTABLE_ASCII || character == DOUBLE_QUOTE
+                || character == BACKSLASH;
+
+            if (isUnsafe) {
+                // forge-lint: disable-next-line(require-revert-in-loop)
+                revert InvalidEvidenceURI();
+            }
         }
     }
 
     /// @notice Construct the JSON string for Kleros evidence format
-    /// @dev The addresses list lives in the IPFS file and the `AddressRequested` events.
+    /// @dev The addresses list lives in the IPFS file and the
+    /// `AddressRequested` events.
     /// @dev JSON format: {"name", "description", "fileURI"}
-    /// @param count The number of action items involved in the request
+    /// @param actionCount The number of action items involved in the request
     /// @param hashChain The hash chain of the action items involved in the request
-    /// @param uri The URI pointing to the IPFS file containing the evidence
-    function _evidenceJson(uint256 count, bytes32 hashChain, string calldata uri) private view returns (string memory) {
+    /// @param evidenceURI The URI pointing to the IPFS file containing the evidence
+    function _evidenceJson(uint256 actionCount, bytes32 hashChain, string calldata evidenceURI)
+        private
+        view
+        returns (string memory)
+    {
         return string.concat(
             '{"name":"Request to update blacklist","description":"Created by ',
             Strings.toHexString(msg.sender),
             " to update ",
-            Strings.toString(count),
+            Strings.toString(actionCount),
             " address(es). List hash ",
-            Strings.toHexString(uint256(hashChain), 32),
+            Strings.toHexString(uint256(hashChain), BYTES32_HEX_LENGTH),
             '","fileURI":"',
-            uri,
+            evidenceURI,
             '"}'
         );
     }
